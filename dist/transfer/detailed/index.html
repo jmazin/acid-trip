@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send Jenny $80 · inside the database</title>
+<link rel="stylesheet" href="/atm.css?v=20261211l">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172b42;font:16px/1.5 system-ui,sans-serif}
+header{background:#10263a;color:white}header nav,main{max-width:1760px;margin:auto;padding:12px 24px}nav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}nav a{color:#b8f1df}nav span{display:flex;gap:18px;flex-wrap:wrap}nav strong small{font-weight:400;color:#9fb6c6}
+h2,h3,p{margin:0}
+.panel{background:white;border:1px solid #cfdae3;border-radius:14px;overflow:clip;margin:14px 0 24px}
+.story{padding:14px 20px;border-bottom:1px solid #e3eaef;background:white;position:sticky;top:0;z-index:2}
+.story h2{font:600 24px/1.25 Georgia,serif;margin-bottom:4px}.story p{color:#34506a;max-width:1100px}
+.cols{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px;padding:16px 20px}
+/* left: browser -> app */
+.client{background:white;border:2px solid #bfd0d9;border-radius:12px;overflow:hidden}
+.bar{display:flex;align-items:center;gap:5px;background:#e4ecf0;padding:6px 10px;font:12px ui-monospace,Menlo,monospace;color:#5b7385}
+.bar i{width:9px;height:9px;border-radius:50%;background:#c4d3db}.bar span{margin-left:8px;background:white;border-radius:6px;padding:1px 8px;flex:1}
+.form{padding:10px 12px 12px;display:grid;gap:4px;font-size:14px}
+.row{display:flex;justify-content:space-between;border-bottom:1px solid #edf1f4;padding:2px 0}.row span{color:#5b7385}
+.send{margin-top:6px;text-align:center;background:#096c5e;color:white;border-radius:6px;padding:5px;font-weight:650}
+.msg{margin:6px 0 0;padding:6px 8px;border-radius:6px;font-weight:650;font-size:14px;min-height:2.2em;background:#edf4f6}
+.msg[data-tone="busy"]{background:#fff4db;color:#7b5310}.msg[data-tone="ok"]{background:#e1f5ed;color:#0d5e4f}.msg[data-tone="bad"]{background:#fbe3e1;color:#8a2620}
+.rid{font:12px ui-monospace,Menlo,monospace;color:#7a909e}
+.vwire{display:flex;justify-content:center;gap:18px;font-size:12.5px;font-weight:650;min-height:44px;align-items:center}
+.vwire span{display:flex;align-items:center;gap:4px;color:#9fb2bd}.vwire span::before{font-size:18px;line-height:1}
+.vwire .down::before{content:"↓"}.vwire .up::before{content:"↑"}
+.vwire span.live{color:#096c5e}.vwire span.lost{color:#b5362f;text-decoration:line-through;text-decoration-thickness:2px}
+.vwire span.lost::after{content:"✕ lost";text-decoration:none;display:inline-block;margin-left:4px;font-weight:800}
+.vwire span:empty{display:none}
+.app{border:2px solid #bfd0d9;border-radius:12px;padding:10px 12px}.app h3{font:650 17px system-ui;margin-bottom:4px}
+.app b{display:block;font:600 12.5px ui-monospace,Menlo,monospace;color:#5b7385}.app p{font-size:14.5px}
+.locks{margin-top:8px;font-size:13.5px;color:#5b7385}.locks b{display:inline;font:inherit;color:#7b5310}
+details{margin-top:16px;border:1px solid #cfdae3;border-radius:12px;background:#fbfdfe;padding:0 16px}summary{cursor:pointer;font-weight:650;padding:12px 0}
+pre{background:#f4f8fa;border-radius:8px;padding:12px;overflow-x:auto;font-size:13px;margin:0 0 12px}
+/* right: the database and its insides */
+.db{border:2px solid #44877d;border-radius:14px;background:#f7fcfa;padding:10px 14px 12px}
+.db-head{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}.db-head h3{font:650 22px Georgia,serif}.db-head small{color:#5b7385}.db-head .state{margin-left:auto;font:600 13px ui-monospace,Menlo,monospace;color:#0d5e4f}.db.down .db-head .state{color:#a33a30}
+.sec{font:700 12px system-ui;letter-spacing:.06em;text-transform:uppercase;color:#5b7385;margin:12px 0 4px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}th,td{padding:4px 7px;border-bottom:1px solid #d5e1e6}th{background:#edf4f6;white-space:nowrap}
+td.amt{font:600 17px Georgia,serif}tr.pend td{background:#fff8e7;color:#7b5310}tr.pend td small{display:block;font:12px system-ui}
+.tbls{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:10px}
+.total{margin-top:6px;display:flex;justify-content:space-between;padding:5px 10px;border-radius:8px;background:#e1f5ed;color:#0d5e4f;font-weight:650}.total b{font:600 20px Georgia,serif}
+.memdisk{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.zone{border-radius:12px;padding:10px 12px}.zone.ram{background:#fff8e4;border:2px dashed #d1a443}.zone.disk{background:#e8f0fa;border:2px solid #5b84b8}
+.zone h4{font:650 20px Georgia,serif;margin:0}.zone h4 small{font:600 13px system-ui;margin-left:6px}.ram h4 small{color:#8a6114}.disk h4 small{color:#2e5687}
+.zone .sec{margin-top:8px}.ram .sec{color:#8a6114}.disk .sec{color:#2e5687}
+.vers{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.vers li{background:white;border-radius:7px;padding:4px 8px;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.vers li b{font:600 16px Georgia,serif}.vers li span{color:#5b7385;font-size:12.5px;text-align:right}
+.vers li.dead{opacity:.5;text-decoration:line-through}.vers li.unc{border-left:4px solid #d1a443}.vers li.abt{border-left:4px solid #b5362f}.vers li.ok{border-left:4px solid #1c806b}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chips span{font:12px ui-monospace,Menlo,monospace;border-radius:999px;padding:1px 8px;background:white;border:1px solid #c9d6de}
+.chips em{font-size:13px;color:#7a909e}
+.zone.ram.wiped{background:repeating-linear-gradient(45deg,#eef1f3 0 10px,#e6eaed 10px 20px);border-color:#9fb2bd}
+.wiped-note{display:none;font-weight:650;color:#425d70;padding:20px 0;text-align:center}.zone.ram.wiped .wiped-note{display:block}.zone.ram.wiped .zbody{display:none}
+.pagelsn{font-size:13px;color:#2e5687;margin-top:4px}.pagelsn code{font-weight:700}
+.mover{display:flex;gap:8px;justify-content:center;margin-top:8px}.mover:empty{display:none}
+.wal td:nth-child(1),.wal td:nth-child(2){font:13px ui-monospace,Menlo,monospace;white-space:nowrap}
+.badge{font:600 11.5px system-ui;border-radius:999px;padding:1px 8px}.badge.r{background:#fff1c7;color:#7b5310;border:1px solid #e2c06b}.badge.d{background:#dde9f7;color:#2e5687;border:1px solid #9bb6d8}
+.walnote{margin-top:8px;padding:8px 12px;border-left:4px solid #1c806b;background:#eef6f3;font-size:14.5px}
+#recovery{margin-top:10px;background:#fff8e4;border:1px solid #d1ac50;border-radius:8px;padding:8px 12px;font-size:14px}#recovery ol{margin:4px 0 0;padding-left:20px}#recovery li.now{font-weight:700}#recovery li.done{color:#5b7385}
+.controls{position:sticky;bottom:0;z-index:3;background:white;box-shadow:0 -6px 14px rgba(16,38,58,.12);display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px;align-items:center}
+button{font:inherit;font-weight:650;padding:7px 13px;border-radius:7px;border:1px solid #abbeca;background:white;color:inherit;cursor:pointer}button.primary{background:#096d61;color:white;border-color:#096d61;min-width:200px}button:disabled{opacity:.45;cursor:default}
+#power{margin-left:auto;color:#a33a30;border-color:#e3b0aa;background:#fff7f6}#power.restore{color:#096d61;border-color:#9fcfc5;background:#effaf6}
+:focus-visible{outline:3px solid #af7313;outline-offset:2px}
+@media(max-width:1000px){.cols{grid-template-columns:1fr}.memdisk,.tbls{grid-template-columns:1fr}#power{margin-left:0}}
+</style>
+<header><nav aria-label="Demo navigation"><strong>Send Jenny $80 <small>· inside the database</small></strong><span><a href="/trip/">ACID Trip lessons</a></span></nav></header>
+<main>
+<section class="panel" aria-label="Transfer walkthrough">
+<div class="story" aria-live="polite"><h2 id="title"></h2><p id="note"></p></div>
+<div class="cols">
+<div>
+<section class="client" aria-label="Your browser"><div class="bar"><i></i><i></i><i></i><span>yourbank.example/transfer</span></div>
+<div class="form"><b>You</b><div class="row"><span>Your balance</span><b id="bal"></b></div><div class="row"><span>To</span><b>Jenny</b></div><div class="row"><span>Amount</span><b>$80.00</b></div><div class="send">Send</div><p class="msg" id="msg"></p><span class="rid" id="rid"></span></div></section>
+<div class="vwire" id="wireYou"><span class="down"></span><span class="up"></span></div>
+<section class="app" aria-label="The bank's app"><h3>Bank’s app</h3><b id="appLabel">Your transfer</b><p id="app"></p></section>
+<div class="vwire" id="wireDb"><span class="down"></span><span class="up"></span></div>
+<details><summary>The app code for a transfer</summary>
+<pre>await db.query("BEGIN");
+const done = await db.query("SELECT 1 FROM transfers WHERE request_id = $1", [requestId]);
+if (done.rows.length) { await db.query("ROLLBACK"); return "Already sent"; }
+const debit = await db.query(
+  "UPDATE accounts SET balance_cents = balance_cents - $1 WHERE id = $2 AND balance_cents >= $1",
+  [cents, fromId]);
+if (debit.rowCount === 0) { await db.query("ROLLBACK"); return "Insufficient funds"; }
+await db.query("UPDATE accounts SET balance_cents = balance_cents + $1 WHERE id = $2", [cents, toId]);
+await db.query("INSERT INTO transfers (request_id, from_id, to_id, amount_cents) VALUES ($1, $2, $3, $4)",
+  [requestId, fromId, toId, cents]);
+await db.query("COMMIT");   // returns only after the COMMIT record is flushed to disk
+return "Sent";</pre>
+</details>
+</div>
+<section class="db" id="db" aria-label="The database and what is inside it">
+<div class="db-head"><h3>Database</h3><small>PostgreSQL</small><span class="state" id="dbState"></span></div>
+<div class="sec">Tables · what a new query sees right now</div>
+<div class="tbls">
+<div><table><thead><tr><th>id</th><th>owner</th><th>balance</th></tr></thead><tbody id="tblAccounts"></tbody></table><div class="total"><span>Total</span><b id="total"></b></div></div>
+<div><table><thead><tr><th>request_id</th><th>from → to</th><th>amount</th></tr></thead><tbody id="tblTransfers"></tbody></table><p class="locks" id="locks"></p></div>
+</div>
+<div class="memdisk">
+<div class="zone ram" id="ram"><h4>RAM<small>fast · lost if the power fails</small></h4><p class="wiped-note">Power lost. Everything in RAM is gone.</p>
+<div class="zbody"><div class="sec">accounts table page in memory</div><ul class="vers" id="ramRows"></ul><div class="sec">WAL buffer</div><div class="chips" id="ramWal"></div></div></div>
+<div class="zone disk"><h4>Disk<small>slower · survives a crash</small></h4>
+<div class="sec">accounts table file</div><ul class="vers" id="diskRows"></ul><p class="pagelsn">Page LSN <code id="pageLsn"></code></p><div class="sec">WAL file</div><div class="chips" id="diskWal"></div></div>
+</div>
+<div class="mover" id="mover"><button id="flush" hidden>Flush WAL to disk</button><button id="writePage" hidden>Write table page to disk</button></div>
+<section id="recovery" hidden aria-live="polite"><b>Crash recovery</b><ol><li>Read the table page from disk</li><li>Replay WAL records newer than the page LSN</li><li>Check each transaction for a COMMIT record</li></ol><p id="recNote"></p></section>
+<div class="sec">WAL · records for this transfer</div>
+<table class="wal"><thead><tr><th>End LSN</th><th>Txn</th><th>Record</th><th>Storage</th></tr></thead><tbody id="walRows"></tbody></table>
+<p class="walnote" id="walNote"></p>
+</section>
+</div>
+<div class="controls"><button id="back">Back</button><button class="primary" id="next"></button><button id="loseReply" hidden>Flush, then lose reply</button><button id="reset">Start over</button><button id="power">Crash database</button></div>
+</section>
+</main>
+<script src="/highlight.js?v=20261211l"></script>
+<script src="detailed.js?v=20261211l"></script>
+</html>

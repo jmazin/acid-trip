@@ -1,0 +1,52 @@
+/* Shared ATM look for both demo pages. */
+.atm{--tone:#8fb3c4;background:linear-gradient(#34505f,#243a47);color:#dce9ef;border-radius:14px 14px 8px 8px;padding:12px 14px 16px;box-shadow:inset 0 2px 0 #4a6878,0 3px 0 #17262f}
+
+.atm[data-tone="busy"]{--tone:#ffcf6e}
+.atm[data-tone="ok"]{--tone:#7cf0b2}
+.atm[data-tone="bad"]{--tone:#ff9d8f}
+
+.atm-top{display:flex;justify-content:space-between;align-items:center;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:14px;margin-bottom:10px}
+
+.atm-light{width:10px;height:10px;border-radius:50%;background:var(--tone);box-shadow:0 0 8px var(--tone)}
+
+.atm[data-tone="busy"] .atm-light{animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+
+.atm-screen{background:#0c2129;border:3px solid #172c36;border-radius:8px;padding:12px;min-height:104px;display:flex;flex-direction:column;justify-content:center;gap:4px;box-shadow:inset 0 0 18px #000a}
+
+.atm-screen small{font:13px ui-monospace,monospace;color:#7d9ca9}
+
+.atm-screen strong{font:700 clamp(18px,3.4vw,24px)/1.2 ui-monospace,monospace;color:var(--tone);text-shadow:0 0 10px color-mix(in srgb,var(--tone) 45%,transparent)}
+
+.atm-status{margin:10px 0;font-size:14px;color:#b6cbd5}
+.atm-status span{color:white;font-weight:650;padding:0 3px}
+
+.atm-front{display:flex;gap:12px;align-items:flex-start}
+
+.atm-keys{display:grid;grid-template-columns:repeat(3,14px);gap:4px;flex:none}
+.atm-keys i{height:11px;border-radius:3px;background:#5a7584;box-shadow:0 2px 0 #1b2c35}
+
+.atm-slots{flex:1;display:grid;gap:10px;min-width:0}
+
+.card-slot{height:6px;width:60%;margin-left:auto;border-radius:3px;background:#0b171d;box-shadow:0 1px 0 #4e6a79}
+
+.cash-slot{position:relative;height:9px;border-radius:4px;background:#0b171d;box-shadow:0 1px 0 #4e6a79;margin-bottom:34px}
+
+.bill{position:absolute;left:12%;right:12%;top:5px;height:0;overflow:hidden;display:grid;place-items:center;background:#d6ecd0;color:#245a2c;font:700 14px Georgia,serif;border-radius:0 0 3px 3px;transition:height .6s ease-out}
+
+.atm[data-cash="yes"] .bill{height:30px;border:1px solid #8fbf8a;border-top:0}
+
+@media(prefers-reduced-motion:reduce){.bill{transition:none}
+.atm[data-tone="busy"] .atm-light{animation:none}}
+
+
+.atm-reply{margin:0 0 6px;font-size:15px;color:#dce9ef}.atm-reply:empty{display:none}
+.atm-conn{display:block;font-size:13px;color:#9db6c2}
+.atm .atm-balance{background:#0f222b;color:#cfe0e7;margin:10px 0 12px}.atm .atm-balance b{color:white}
+@media(max-width:480px){.atm{padding:10px}.atm-keys{display:none}}
+
+/* Highlight for values that just changed (see highlight.js). */
+.changed{animation:changed 1.6s ease-out;border-radius:4px}
+@keyframes changed{from{background-color:rgba(255,196,64,.55);box-shadow:0 0 0 4px rgba(255,196,64,.55)}to{background-color:transparent;box-shadow:0 0 0 4px transparent}}
+tr.changed{animation-name:changed-row}
+@keyframes changed-row{from{background-color:rgba(255,196,64,.5)}to{background-color:transparent}}

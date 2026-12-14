@@ -1,0 +1,29 @@
+-- psql start-up file for the ACID Trip terminals. psql.sh loads it via PSQLRC.
+-- Prompt: terminal name, process ID, and * while a transaction is open
+-- (! after an error inside a transaction), e.g. A[123]*=#
+\set QUIET 1
+SELECT current_setting('application_name') AS terminal_name \gset
+\set PROMPT1 '%:terminal_name:[%p]%x=# '
+\set PROMPT2 '%:terminal_name:[%p]%x-# '
+\pset null '(null)'
+
+-- Shortcuts. Type the name with a colon and press Enter, e.g.  :who
+
+-- Every other workshop connection: what it's doing, and who blocks it.
+\set who 'SELECT pid, application_name AS app, state, wait_event_type AS wait_type, wait_event, pg_blocking_pids(pid) AS blocked_by, left(regexp_replace(query, ''\\s+'', '' '', ''g''), 50) AS last_query FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = ''client backend'' ORDER BY app;'
+
+-- Heavyweight locks held or wanted by the other connections. Catalog tables hidden.
+\set locks 'SELECT a.application_name AS app, l.pid, l.locktype, CASE l.locktype WHEN ''relation'' THEN l.relation::regclass::text WHEN ''transactionid'' THEN ''xid '' || l.transactionid WHEN ''virtualxid'' THEN ''vxid '' || l.virtualxid WHEN ''tuple'' THEN l.relation::regclass || '' row ('' || l.page || '','' || l.tuple || '')'' ELSE l.locktype END AS target, l.mode, l.granted FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE a.datname = current_database() AND l.pid <> pg_backend_pid() AND NOT (l.locktype = ''relation'' AND l.relation::regclass::text LIKE ''pg\\_%'') ORDER BY app, l.granted DESC, l.locktype, target;'
+
+-- Row locks on accounts. They live in the rows themselves, not in pg_locks.
+\set rowlocks 'SELECT locked_row, locker AS xmax, multi, xids, modes, pids FROM pgrowlocks(''accounts'');'
+
+-- Row versions of accounts that this connection can see, with their system columns.
+\set versions 'SELECT ctid, xmin, xmax, id, owner, balance_cents FROM accounts ORDER BY id;'
+
+-- The three WAL positions: inserted into WAL buffers, written to the OS, flushed to disk.
+\set wal 'SELECT pg_current_wal_insert_lsn() AS inserted, pg_current_wal_lsn() AS written, pg_current_wal_flush_lsn() AS flushed;'
+
+-- Panic button: disconnect every other workshop connection (ends their transactions).
+\set kick 'SELECT application_name AS app, pid, pg_terminate_backend(pid) AS terminated FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = ''client backend'';'
+\unset QUIET

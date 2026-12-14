@@ -1,0 +1,165 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>All or nothing · ACID Trip</title><link rel="stylesheet" href="/trip/trip.css"></head>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/trip/">ACID Trip</a>
+<span><a href="/trip/">Lessons</a><a href="/transfer/detailed/">Transfer walkthrough</a></span></nav></header>
+<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li class="on"><a href="/trip/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/trip/02-lost-updates/"><span class="n">02</span>Lost updates: why BEGIN and COMMIT are not enough</a></li><li><a href="/trip/03-mvcc/"><span class="n">03</span>MVCC: one row, several versions</a></li><li><a href="/trip/04-wal/"><span class="n">04</span>The write-ahead log and crash recovery</a></li></ol></aside>
+<main><p class="kicker">Lesson 01</p><h1>All or nothing</h1><div class="intro"><p>The problem: you send Jenny $80. That's two changes: take $80 out of your account, put $80 into hers. If the first happens and the second doesn't, the money is gone. How do we make two changes happen together, or not at all?</p>
+<p>Money is stored in cents: 10000 is $100.00, and 2000 is $20.00.</p></div><p class="legend">Run each step in its named terminal. Expected results appear in the comments. Source: <code>workshop/trip/exercises/01_all_or_nothing.sql</code></p><h2 class="part">Part 1 · You're already using transactions</h2>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
+<p class="note">1 | You   | 10000 2 | Jenny |  5000</p>
+<div class="predict"><b>Predict</b><p>The bank charges everyone a $60 fee in one statement. You have $100, Jenny has $50. What happens to your balance?</p></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Charge the fee</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 6000;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents - 6000;</textarea></div>
+<pre class="out">ERROR:  new row for relation &quot;accounts&quot; violates check constraint &quot;accounts_balance_cents_check&quot;
+DETAIL:  Failing row contains (2, Jenny, -1000).</pre></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<p class="note">1 | You   | 10000      ← your $60 never came out 2 | Jenny |  5000</p>
+<p class="note">The DETAIL line names Jenny's row, so the database had already worked out your new balance and moved on to hers before it failed. It undid yours too. Every statement is all-or-nothing, even without BEGIN: one statement is one transaction.</p></section>
+<h2 class="part">Part 2 · A transfer is two statements</h2>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Send Jenny $80, with a typo in her account number</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
+<p class="note">UPDATE 1</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;</textarea></div>
+<p class="note">UPDATE 0      ← no error. Nothing matched, and Postgres is fine with that.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<p class="note">1 | You   | 2000       ← $80 gone 2 | Jenny | 5000       ← never arrived</p>
+<p class="note">Each statement was its own transaction. The first one finished and committed before the second one ran. We need a way to group them.</p></section>
+<h2 class="part">Part 3 · BEGIN: group statements, and change your mind</h2>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, and start a transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span>
+<span class="k">BEGIN</span>;</pre><textarea hidden>\i workshop/trip/reset.sql
+BEGIN;</textarea></div>
+<p class="note">Your prompt changes: =*#  (the * means "inside a transaction")</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Withdraw $80, and look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;
+<span class="k">SELECT</span> balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 2000</span></pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
+SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000</textarea></div>
+<div class="predict"><b>Predict</b><p>We change our mind and ROLLBACK. What's the balance?</p></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Change your mind</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;
+<span class="k">SELECT</span> balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 10000</span></pre><textarea hidden>ROLLBACK;
+SELECT balance_cents FROM accounts WHERE id = 1;           -- 10000</textarea></div>
+<p class="note">Everything since BEGIN is undone.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Same again, but this time make it stick</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;
+<span class="k">COMMIT</span>;
+<span class="k">SELECT</span> balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 2000</span></pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
+COMMIT;
+SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000</textarea></div>
+<p class="note">BEGIN opens the group. COMMIT keeps everything in it. ROLLBACK throws everything in it away.</p></section>
+<h2 class="part">Part 4 · Wrap the transfer. Does that fix it?</h2>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, then the same typo, inside BEGIN … COMMIT</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span>
+<span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>\i workshop/trip/reset.sql
+BEGIN;
+UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
+<p class="note">UPDATE 1</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;</textarea></div>
+<p class="note">UPDATE 0</p>
+<div class="predict"><b>Predict</b><p>We COMMIT. Is the money safe now?</p></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Commit and look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;
+<span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>COMMIT;
+SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<p class="note">1 | You   | 2000       ← still gone 2 | Jenny | 5000</p>
+<p class="note">A transaction can only roll back if something goes wrong, and UPDATE 0 isn't "wrong" to the database. You told it to COMMIT, so it did. Something has to notice.</p></section>
+<h2 class="part">Part 5 · You notice. You are the app</h2>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, and the same typo again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span>
+<span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>\i workshop/trip/reset.sql
+BEGIN;
+UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
+<p class="note">UPDATE 1</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;</textarea></div>
+<p class="note">UPDATE 0      ← that's wrong: Jenny's account didn't change. Don't commit.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look before deciding</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<p class="note">1 | You   | 2000       ← the debit is real… for now 2 | Jenny | 5000</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Throw it away</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;
+<span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>ROLLBACK;
+SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<p class="note">1 | You   | 10000      ← back 2 | Jenny |  5000</p>
+<pre class="out">Real app code does exactly this: check the row count, ROLLBACK if it&#x27;s off.
+Here&#x27;s the same thing in Node with the pg library. rowCount is psql&#x27;s
+&quot;UPDATE 1&quot;:
+
+  const client = await pool.connect();      // one connection, start to finish
+  try {
+    await client.query(&quot;BEGIN&quot;);
+
+    const debit = await client.query(
+      &quot;UPDATE accounts SET balance_cents = balance_cents - $1 WHERE id = $2&quot;,
+      [cents, fromId]);
+    if (debit.rowCount !== 1) throw new Error(`No account ${fromId}`);
+
+    const credit = await client.query(
+      &quot;UPDATE accounts SET balance_cents = balance_cents + $1 WHERE id = $2&quot;,
+      [cents, toId]);
+    if (credit.rowCount !== 1) throw new Error(`No account ${toId}`);  // ← UPDATE 0
+
+    await client.query(&quot;COMMIT&quot;);
+  } catch (err) {
+    await client.query(&quot;ROLLBACK&quot;);          // ← what you just typed
+    throw err;
+  } finally {
+    client.release();
+  }
+
+The throw is you noticing UPDATE 0. The catch is you typing ROLLBACK.
+A real database error (like the CHECK in Part 1) lands in the same catch.
+
+Why pool.connect() and not pool.query()? Each pool.query() can go out on a
+different connection. BEGIN would open a transaction on one connection
+while the UPDATEs autocommit on others. No error, and no transaction.
+
+And if the process crashes between the two UPDATEs? The connection drops,
+and Postgres rolls back everything that wasn&#x27;t committed. (Exercise 4
+shows how.)</pre></section>
+<h2 class="part">Part 6 · Make the database notice</h2>
+<p class="note">Record the transfer too. The foreign key on transfers.to_id says to_id must be a real account, so the typo becomes a real error.</p>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>The same typo, plus the transfer record</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
+<p class="note">UPDATE 1</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;</textarea></div>
+<p class="note">UPDATE 0</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> transfers (request_id, from_id, to_id, amount_cents)
+  <span class="k">VALUES</span> (<span class="s">&#x27;TR-3&#x27;</span>, 1, 99, 8000);</pre><textarea hidden>INSERT INTO transfers (request_id, from_id, to_id, amount_cents)
+  VALUES (&#x27;TR-3&#x27;, 1, 99, 8000);</textarea></div>
+<pre class="out">ERROR:  insert or update on table &quot;transfers&quot; violates foreign key constraint &quot;transfers_to_id_fkey&quot;
+DETAIL:  Key (to_id)=(99) is not present in table &quot;accounts&quot;.
+Your prompt changes: =!#  (the ! means &quot;this transaction has failed&quot;)</pre></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Try to keep going</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<pre class="out">ERROR:  current transaction is aborted, commands ignored until end of transaction block</pre>
+<div class="predict"><b>Predict</b><p>We type COMMIT. What happens?</p></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Commit, and look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
+<p class="note">ROLLBACK      ← you asked for COMMIT and got ROLLBACK</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<p class="note">1 | You   | 10000 2 | Jenny |  5000</p>
+<p class="note">Once anything inside a transaction fails, the whole transaction is dead. You can't commit part of it.</p></section>
+<h2 class="part">Part 7 · Fix the typo</h2>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Same three statements, right account</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
+<p class="note">UPDATE 1</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 2;</textarea></div>
+<p class="note">UPDATE 1</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> transfers (request_id, from_id, to_id, amount_cents)
+  <span class="k">VALUES</span> (<span class="s">&#x27;TR-3&#x27;</span>, 1, 2, 8000);</pre><textarea hidden>INSERT INTO transfers (request_id, from_id, to_id, amount_cents)
+  VALUES (&#x27;TR-3&#x27;, 1, 2, 8000);</textarea></div>
+<p class="note">INSERT 0 1</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
+<p class="note">COMMIT</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<p class="note">1 | You   |  2000 2 | Jenny | 13000</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> request_id, from_id, to_id, amount_cents <span class="k">FROM</span> transfers <span class="k">ORDER</span> <span class="k">BY</span> created_at;</pre><textarea hidden>SELECT request_id, from_id, to_id, amount_cents FROM transfers ORDER BY created_at;</textarea></div>
+<p class="note">TR-1 | 1 | 2 | 2500 TR-2 | 1 | 2 | 1500 TR-3 | 1 | 2 | 8000</p>
+<p class="note">All three changes landed together.</p>
+<pre class="out">What to take away ------------------------------------------------------------
+
+  * Every statement is already all-or-nothing.
+  * BEGIN … COMMIT stretches that to as many statements as you need.
+    ROLLBACK throws them all away.
+  * A transaction rolls back on an ERROR, not on a surprising result.
+    UPDATE 0 isn&#x27;t an error: your code has to check, or a constraint has
+    to turn the mistake into one.
+  * Once a statement fails, the transaction is dead. COMMIT becomes
+    ROLLBACK.
+
+Next: two ATMs withdraw from the same account at the same time. Exercise 2
+shows that a transaction alone doesn&#x27;t stop that from going wrong.</pre></section></main></div><script src="/trip/trip.js"></script></body></html>
