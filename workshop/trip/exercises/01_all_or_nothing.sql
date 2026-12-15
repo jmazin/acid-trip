@@ -122,7 +122,7 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 --   $ workshop/trip/psql.sh
 
 -- [Shell] Windows PowerShell
---   $ powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1
+--   $ ./workshop/trip/psql.cmd
 
 -- PREDICT: what balances will the second connection see?
 

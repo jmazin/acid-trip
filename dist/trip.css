@@ -138,3 +138,27 @@ h2.part{font-size:21px;border-bottom:1px solid #d8e0e3;padding-bottom:10px;margi
 :focus-visible{outline:3px solid #37728c;outline-offset:3px}
 @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:30px;padding:28px 20px}aside{max-height:none}.lessons{display:flex;flex-wrap:wrap;gap:3px}.lessons a{padding:6px 8px}header nav{padding:14px 20px}}
 @media print{header,aside,.copy,.pn{display:none}.wrap{display:block;padding:0}.step{break-inside:avoid}pre.code{white-space:pre-wrap}}
+
+/* The lesson navigation stays in the sidebar on larger screens. */
+.nav-link{display:block;padding:8px 10px;color:#425962;font-size:14px;font-weight:600;text-decoration:none}
+.nav-link:hover{color:#245c74;background:#f2f5f5}
+aside .lessons{margin-bottom:12px}
+.lessons-mobile{display:none}
+@media(max-width:900px){
+  .wrap{gap:0}
+  .wrap>aside{display:none}
+  header nav{position:relative}
+  .lessons-mobile{display:block}
+  .lessons-mobile summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;color:#34474f;font-weight:600;cursor:pointer;list-style:none}
+  .lessons-mobile summary::-webkit-details-marker{display:none}
+  .lessons-mobile summary:focus-visible{outline:3px solid #37728c;outline-offset:3px}
+  .menu-icon{font-size:18px;line-height:1}
+  .mobile-menu{position:absolute;right:20px;top:100%;z-index:10;width:min(320px,calc(100vw - 40px));padding:10px;background:#fff;border:1px solid #d8e0e3;border-radius:4px;box-shadow:0 6px 18px #2632381a}
+  .mobile-menu .lessons{display:block;padding:4px 0 8px}
+  .mobile-menu .lessons a{padding:9px 10px}
+}
+
+header .brand{display:flex;align-items:center;gap:10px}
+header .brand img{display:block;flex:none}
+.home-title{display:flex;align-items:center;gap:10px}
+.home-title img{display:block;flex:none}

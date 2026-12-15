@@ -56,7 +56,7 @@ workshop/trip/psql.sh
 Windows (PowerShell):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1
+./workshop/trip/psql.cmd
 ```
 
 You should see a prompt like `Workshop=#`. This means you're connected to the practice database using **psql**, PostgreSQL's command-line tool.

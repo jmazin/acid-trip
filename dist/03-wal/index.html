@@ -1,9 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The write-ahead log and crash recovery · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
-<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip</a>
-<span><a href="/">Lessons</a><a href="/transfer/">Transfer simulation</a></span></nav></header>
-<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li><a href="/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/02-lost-updates/"><span class="n">02</span>Lost updates: when BEGIN and COMMIT aren&#x27;t enough</a></li><li class="on"><a href="/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol></aside>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip<img src="/favicon.svg" alt="" width="26" height="26"></a>
+<details class="lessons-mobile"><summary aria-label="Navigation menu"><span class="menu-icon" aria-hidden="true">☰</span></summary>
+<div class="mobile-menu"><a class="nav-link" href="/">Lessons</a><ol class="lessons"><li><a href="/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/02-lost-updates/"><span class="n">02</span>Lost updates: when BEGIN and COMMIT aren&#x27;t enough</a></li><li class="on"><a href="/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol><a class="nav-link" href="/transfer/">Transfer simulation</a></div></details>
+</nav></header>
+<div class="wrap"><aside aria-label="Lessons">
+<a class="nav-link" href="/">Lessons</a><ol class="lessons"><li><a href="/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/02-lost-updates/"><span class="n">02</span>Lost updates: when BEGIN and COMMIT aren&#x27;t enough</a></li><li class="on"><a href="/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol>
+<a class="nav-link" href="/transfer/">Transfer simulation</a>
+</aside>
 <main><p class="kicker">Lesson 03</p><h1>The write-ahead log and crash recovery</h1><div class="intro"><p>If PostgreSQL crashes, which transactions survive? We'll compare a withdrawal that committed with one that was still in progress.</p>
 <p>PostgreSQL writes changes to a log, the WAL (write-ahead log), before writing the corresponding changes to the table's data file.</p>
 <p>With the default settings, <code>COMMIT</code> waits for the WAL records to be flushed to storage. The table's data file can be updated later.</p>

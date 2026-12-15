@@ -20,10 +20,10 @@
 --   $ workshop/trip/psql.sh B
 
 -- [Shell] Windows PowerShell: open session A
---   $ powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1 -Name A
+--   $ ./workshop/trip/psql.cmd A
 
 -- [Shell] Windows PowerShell: open session B in another terminal
---   $ powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1 -Name B
+--   $ ./workshop/trip/psql.cmd B
 
 -- Each prompt shows its name and PostgreSQL process ID, for example
 -- `A[123]=#` or `B[456]=#`. Your numbers will be different.

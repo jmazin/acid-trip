@@ -335,9 +335,14 @@ def page(title, content, active=None):
     return """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title} · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
-<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip</a>
-<span><a href="/">Lessons</a><a href="/transfer/">Transfer simulation</a></span></nav></header>
-<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons">{nav}</ol></aside>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip<img src="/favicon.svg" alt="" width="26" height="26"></a>
+<details class="lessons-mobile"><summary aria-label="Navigation menu"><span class="menu-icon" aria-hidden="true">☰</span></summary>
+<div class="mobile-menu"><a class="nav-link" href="/">Lessons</a><ol class="lessons">{nav}</ol><a class="nav-link" href="/transfer/">Transfer simulation</a></div></details>
+</nav></header>
+<div class="wrap"><aside aria-label="Lessons">
+<a class="nav-link" href="/">Lessons</a><ol class="lessons">{nav}</ol>
+<a class="nav-link" href="/transfer/">Transfer simulation</a>
+</aside>
 <main>{content}</main></div><script src="/trip.js"></script></body></html>""".format(
         title=html.escape(title), nav=nav, content=content)
 
@@ -357,6 +362,7 @@ def main():
         (target / "index.html").write_text(page(ex["name"], content, num), encoding="utf-8")
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     overview = render_markdown(readme)
+    overview = overview.replace('<h1>ACID Trip</h1>', '<h1 class="home-title">ACID Trip<img src="/favicon.svg" alt="" width="40" height="40"></h1>', 1)
     (OUT / "index.html").write_text(page("Lessons", overview), encoding="utf-8")
     docker_docs = OUT / 'docker'
     docker_docs.mkdir(exist_ok=True)

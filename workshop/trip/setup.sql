@@ -7,15 +7,6 @@
 \set QUIET 1
 \pset footer off
 
--- Which PostgreSQL is this? The exercises were verified on 17.
-SELECT version();
-SELECT current_setting('server_version_num')::int >= 150000 AS version_ok \gset
-\if :version_ok
-  \echo 'PostgreSQL 15 or newer: every exercise will work.'
-\else
-  \echo 'WARNING: PostgreSQL 15 or newer is needed (pg_walinspect, psql \\g options). Use the postgres:17 image.'
-\endif
-
 -- Never touch your real databases: everything lives in acid_trip.
 \c postgres
 DROP DATABASE IF EXISTS acid_trip WITH (FORCE);
