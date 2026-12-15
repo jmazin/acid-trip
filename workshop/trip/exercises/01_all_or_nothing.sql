@@ -124,9 +124,9 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 -- [Shell] Windows PowerShell
 --   $ ./workshop/trip/psql.cmd
 
+-- [SQL] Look from the second connection
 -- PREDICT: what balances will the second connection see?
 
--- [SQL] Look from the second connection
 SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 --  id | owner | balance_cents
 -- ----+-------+---------------

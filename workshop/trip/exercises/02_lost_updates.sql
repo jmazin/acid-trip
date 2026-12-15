@@ -11,6 +11,9 @@
 -- terminals. Then, from the project directory, run the A command in one
 -- terminal and the B command in another. Choose the commands for your system.
 --
+-- Each prompt shows its name and PostgreSQL process ID, for example
+-- `A[123]=#` or `B[456]=#`. Your numbers will be different.
+--
 -- Shape of every step:  -- [terminal] what happens.  ⏳ = this step blocks.
 
 -- [Shell] macOS: open session A
@@ -25,8 +28,6 @@
 -- [Shell] Windows PowerShell: open session B in another terminal
 --   $ ./workshop/trip/psql.cmd B
 
--- Each prompt shows its name and PostgreSQL process ID, for example
--- `A[123]=#` or `B[456]=#`. Your numbers will be different.
 
 
 -- Part 1 · What can a transaction see? ---------------------------------------

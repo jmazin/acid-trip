@@ -133,6 +133,15 @@ def render_comments(group):
     return '<p class="note">{}</p>'.format(inline(" ".join(t.strip() for t in texts)))
 
 
+def platform_group(content):
+    return ('<div class="platform-group"><div class="platform-switch" role="group" '
+            'aria-label="Choose your operating system" hidden>'
+            '<span>Operating system</span><button type="button" data-select-platform="macos" '
+            'aria-pressed="false">macOS</button><button type="button" '
+            'data-select-platform="windows" aria-pressed="false">Windows</button></div>'
+            + content + '</div>')
+
+
 def render_step(who, title, lines):
     while lines and not lines[-1].strip():
         lines.pop()
@@ -187,8 +196,18 @@ def render_step(who, title, lines):
     label = '' if who in ('SQL', 'psql') else '<span class="term">{}</span>'.format(who)
     wait_label = '<span class="wait">⏳ blocks</span>' if wait else ''
     who_html = '<div class="who">{}{}</div>'.format(label, wait_label) if label or wait_label else ''
-    return ('<section class="step t-{0}">{1}<h3>{2}</h3>{3}</section>'
-            .format(who.lower(), who_html, inline(title), blocks_html))
+    platform = None
+    if shell and title.startswith("macOS"):
+        platform = "macos"
+    elif shell and title.startswith("Windows"):
+        platform = "windows"
+    platform_attr = ' data-platform="{}"'.format(platform) if platform else ''
+    title_html = inline(title)
+    if platform and ': ' in title:
+        prefix, rest = title.split(': ', 1)
+        title_html = '<span class="platform-title">{}: </span>{}'.format(inline(prefix), inline(rest[:1].upper() + rest[1:]))
+    return ('<section class="step t-{0}"{4}>{1}<h3>{2}</h3>{3}</section>'
+            .format(who.lower(), who_html, title_html, blocks_html, platform_attr))
 
 
 def parse_exercise(path):
@@ -244,8 +263,19 @@ def parse_exercise(path):
         i += 1
     if cur:
         body.append(render_step(*cur))
+    grouped, index = [], 0
+    while index < len(body):
+        if 'data-platform=' not in body[index]:
+            grouped.append(body[index])
+            index += 1
+            continue
+        run = []
+        while index < len(body) and 'data-platform=' in body[index]:
+            run.append(body[index])
+            index += 1
+        grouped.append(platform_group("\n".join(run)))
     return {"num": num.replace("Exercise ", "").strip(), "name": name.strip(),
-            "meta": meta, "intro": intro, "body": "\n".join(body)}
+            "meta": meta, "intro": intro, "body": "\n".join(grouped)}
 
 
 def render_intro(lines):
@@ -323,7 +353,14 @@ def render_markdown(text):
                                       '(/01-all-or-nothing/)'))
         i += 1
     flush()
-    return '\n'.join(out)
+    result = '\n'.join(out)
+    platform_pair = re.compile(
+        r'<p>macOS:</p>\s*(<div class="sql">.*?</div>)\s*'
+        r'<p>Windows \(PowerShell\):</p>\s*(<div class="sql">.*?</div>)', re.DOTALL)
+    result = platform_pair.sub(lambda m: platform_group(
+        '<div data-platform="macos"><p>macOS:</p>' + m.group(1) + '</div>'
+        '<div data-platform="windows"><p>Windows (PowerShell):</p>' + m.group(2) + '</div>'), result)
+    return result
 
 
 

@@ -20,10 +20,7 @@ cd acid-trip</pre><textarea hidden>git clone https://github.com/jmazin/acid-trip
 cd acid-trip</textarea></div>
 <h2>Start PostgreSQL</h2>
 <p>Install <a href="https://docs.docker.com/desktop/setup/install/" target="_blank" rel="noopener">Docker Desktop</a> and start it. Open a terminal in this project directory: Terminal on macOS or PowerShell on Windows. Create a disposable PostgreSQL container:</p>
-<p>macOS:</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;$PWD/workshop:/workshop:ro&quot; postgres:17</pre><textarea hidden>docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;$PWD/workshop:/workshop:ro&quot; postgres:17</textarea></div>
-<p>Windows (PowerShell):</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;${PWD}/workshop:/workshop:ro&quot; postgres:17</pre><textarea hidden>docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;${PWD}/workshop:/workshop:ro&quot; postgres:17</textarea></div>
+<div class="platform-group"><div class="platform-switch" role="group" aria-label="Choose your operating system" hidden><span>Operating system</span><button type="button" data-select-platform="macos" aria-pressed="false">macOS</button><button type="button" data-select-platform="windows" aria-pressed="false">Windows</button></div><div data-platform="macos"><p>macOS:</p><div class="sql"><button class="copy" type="button">Copy</button><pre class="code">docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;$PWD/workshop:/workshop:ro&quot; postgres:17</pre><textarea hidden>docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;$PWD/workshop:/workshop:ro&quot; postgres:17</textarea></div></div><div data-platform="windows"><p>Windows (PowerShell):</p><div class="sql"><button class="copy" type="button">Copy</button><pre class="code">docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;${PWD}/workshop:/workshop:ro&quot; postgres:17</pre><textarea hidden>docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;${PWD}/workshop:/workshop:ro&quot; postgres:17</textarea></div></div></div>
 <p><a href="/docker/">What does this command do?</a></p>
 <p>The container is already running after this command finishes. If it stops later, for example after a computer restart, start it again with <code>docker start acid-trip</code>. You can check its status with <code>docker ps -a</code>.</p>
 <p>Once PostgreSQL is ready (check with <code>docker logs acid-trip</code>), create the workshop database in your terminal:</p>
@@ -31,10 +28,7 @@ cd acid-trip</textarea></div>
 <p>This sets up the <code>acid_trip</code> practice database and gets it ready for the exercises. <strong>If you run it again, it starts fresh and erases the practice data.</strong></p>
 <h2>Connect to the database</h2>
 <p>Run the command for your system in a terminal from the project directory. It opens the PostgreSQL prompt where you can follow the first lesson.</p>
-<p>macOS:</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">workshop/trip/psql.sh</pre><textarea hidden>workshop/trip/psql.sh</textarea></div>
-<p>Windows (PowerShell):</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">./workshop/trip/psql.cmd</pre><textarea hidden>./workshop/trip/psql.cmd</textarea></div>
+<div class="platform-group"><div class="platform-switch" role="group" aria-label="Choose your operating system" hidden><span>Operating system</span><button type="button" data-select-platform="macos" aria-pressed="false">macOS</button><button type="button" data-select-platform="windows" aria-pressed="false">Windows</button></div><div data-platform="macos"><p>macOS:</p><div class="sql"><button class="copy" type="button">Copy</button><pre class="code">workshop/trip/psql.sh</pre><textarea hidden>workshop/trip/psql.sh</textarea></div></div><div data-platform="windows"><p>Windows (PowerShell):</p><div class="sql"><button class="copy" type="button">Copy</button><pre class="code">./workshop/trip/psql.cmd</pre><textarea hidden>./workshop/trip/psql.cmd</textarea></div></div></div>
 <p>You should see a prompt like <code>Workshop=#</code>. This means you're connected to the practice database using <strong>psql</strong>, PostgreSQL's command-line tool.</p>
 <p>To see the practice tables, type this at the prompt and press Enter:</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code">\dt</pre><textarea hidden>\dt</textarea></div>
