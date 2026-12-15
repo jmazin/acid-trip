@@ -6,9 +6,9 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 TRIP = ROOT / "workshop" / "trip"
-OUT = ROOT / "dist" / "trip"
+OUT = ROOT / "dist"
 LESSONS = sorted((TRIP / "exercises").glob("[0-9][0-9]_*.sql"))
-LESSON_URL = {p.stem[:2]: "/trip/" + p.stem.replace("_", "-") + "/" for p in LESSONS}
+LESSON_URL = {p.stem[:2]: "/" + p.stem.replace("_", "-") + "/" for p in LESSONS}
 
 def link_target(href):
     if href.startswith(("http://", "https://", "#")) or (href.startswith("/") and not href.startswith("//")):
@@ -318,9 +318,9 @@ def render_markdown(text):
             if items:
                 flush()
             paragraph.append(line.strip()
-                             .replace('(docs/docker.md)', '(/trip/docker/)')
-                             .replace('(https://acid-trip-pgsql.vercel.app/trip/01-all-or-nothing/)',
-                                      '(/trip/01-all-or-nothing/)'))
+                             .replace('(docs/docker.md)', '(/docker/)')
+                             .replace('(https://acid-trip-pgsql.vercel.app/01-all-or-nothing/)',
+                                      '(/01-all-or-nothing/)'))
         i += 1
     flush()
     return '\n'.join(out)
@@ -334,11 +334,11 @@ def page(title, content, active=None):
         p.stem[:2], html.escape(parse_exercise(p)["name"])) for p in LESSONS)
     return """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title} · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip/trip.css"></head>
-<body><header><nav aria-label="Navigation"><a class="brand" href="/trip/">ACID Trip</a>
-<span><a href="/trip/">Lessons</a><a href="/transfer/">Transfer walkthrough</a></span></nav></header>
+<title>{title} · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip</a>
+<span><a href="/">Lessons</a><a href="/transfer/">Transfer simulation</a></span></nav></header>
 <div class="wrap"><aside><h4>Lessons</h4><ol class="lessons">{nav}</ol></aside>
-<main>{content}</main></div><script src="/trip/trip.js"></script></body></html>""".format(
+<main>{content}</main></div><script src="/trip.js"></script></body></html>""".format(
         title=html.escape(title), nav=nav, content=content)
 
 

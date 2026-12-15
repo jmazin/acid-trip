@@ -10,7 +10,7 @@
 -- Money is stored in cents: 10000 is $100.00, and 2000 is $20.00.
 --
 -- If you haven't connected to PostgreSQL yet, follow the setup and connection
--- instructions on the [start page](/trip/) or in the README.
+-- instructions on the [start page](/) or in the README.
 --
 -- Part 1 · You're already using transactions ---------------------------------
 
@@ -56,6 +56,10 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 
 -- Your balance is unchanged too. By default, PostgreSQL runs **each statement
 -- as its own transaction**. That's why the fee was all-or-nothing.
+
+-- **Note:** If the bank wanted to charge only accounts that can afford the fee, it
+-- could add `WHERE balance_cents >= 6000`. That would charge your account and
+-- skip Jenny's.
 
 
 -- Part 2 · A transfer is two statements --------------------------------------
@@ -332,5 +336,5 @@ SELECT request_id, from_id, to_id, amount_cents FROM transfers ORDER BY created_
 --   `COMMIT`, PostgreSQL rolls it back instead.
 --
 -- Next: two ATMs withdraw from the same account at the same time.
--- [Exercise 2](/trip/02-lost-updates/) shows that a transaction alone doesn't
+-- [Exercise 2](/02-lost-updates/) shows that a transaction alone doesn't
 -- stop that from going wrong.

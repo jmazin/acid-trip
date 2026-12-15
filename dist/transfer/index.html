@@ -80,9 +80,9 @@ header nav,main{max-width:1500px}nav a{color:#245c74;text-underline-offset:3px}n
 .controls{box-shadow:none;border-top:1px solid #d8e0e3}
 button{border-radius:4px}:focus-visible{outline-color:#37728c}
 </style>
-<header><nav aria-label="Demo navigation"><strong>Send Jenny $80 <small>· inside the database</small></strong><span><a href="/trip/">ACID Trip lessons</a></span></nav></header>
+<header><nav aria-label="Demo navigation"><strong>Send Jenny $80 <small>· interactive simulation</small></strong><span><a href="/">ACID Trip lessons</a></span></nav></header>
 <main>
-<section class="panel" aria-label="Transfer walkthrough">
+<section class="panel" aria-label="Transfer simulation">
 <div class="story" aria-live="polite"><h2 id="title"></h2><p id="note"></p></div>
 <div class="cols">
 <div>
@@ -91,7 +91,8 @@ button{border-radius:4px}:focus-visible{outline-color:#37728c}
 <div class="vwire" id="wireYou"><span class="down"></span><span class="up"></span></div>
 <section class="app" aria-label="The bank's app"><h3>Bank’s app</h3><b id="appLabel">Your transfer</b><p id="app"></p></section>
 <div class="vwire" id="wireDb"><span class="down"></span><span class="up"></span></div>
-<details><summary>The app code for a transfer</summary>
+<details><summary>The app code for a transfer (simplified)</summary>
+<p>This example omits error handling that a real application needs.</p>
 <pre>await db.query("BEGIN");
 const done = await db.query("SELECT 1 FROM transfers WHERE request_id = $1", [requestId]);
 if (done.rows.length) { await db.query("ROLLBACK"); return "Already sent"; }

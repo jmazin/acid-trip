@@ -316,5 +316,5 @@ SELECT count(*) FROM receipts;                             -- 1
 --   example, it rejects the conflicting update; the application must roll
 --   back and retry the whole transaction with a fresh snapshot.
 --
--- Next: what happens when PostgreSQL crashes? [Lesson 3](/trip/03-wal/)
+-- Next: what happens when PostgreSQL crashes? [Lesson 3](/03-wal/)
 -- explores the write-ahead log and crash recovery.

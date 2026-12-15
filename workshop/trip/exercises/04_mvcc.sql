@@ -2,7 +2,7 @@
 -- Exercise 4 · MVCC: one row, several versions
 -- ============================================================================
 -- Terminals: A and B.   Time: 10 min.   Level: introductory.
--- This lesson uses sessions A and B. See [lesson 2](/trip/02-lost-updates/) for how to open them.
+-- This lesson uses sessions A and B. See [lesson 2](/02-lost-updates/) for how to open them.
 -- This lesson takes a closer look at how PostgreSQL keeps multiple row versions.
 --
 -- The problem: ATM A is halfway through a withdrawal. It has changed your

@@ -1,12 +1,12 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>All or nothing · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip/trip.css"></head>
-<body><header><nav aria-label="Navigation"><a class="brand" href="/trip/">ACID Trip</a>
-<span><a href="/trip/">Lessons</a><a href="/transfer/">Transfer walkthrough</a></span></nav></header>
-<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li class="on"><a href="/trip/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/trip/02-lost-updates/"><span class="n">02</span>Lost updates: when BEGIN and COMMIT aren&#x27;t enough</a></li><li><a href="/trip/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/trip/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol></aside>
+<title>All or nothing · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip</a>
+<span><a href="/">Lessons</a><a href="/transfer/">Transfer simulation</a></span></nav></header>
+<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li class="on"><a href="/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/02-lost-updates/"><span class="n">02</span>Lost updates: when BEGIN and COMMIT aren&#x27;t enough</a></li><li><a href="/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol></aside>
 <main><p class="kicker">Lesson 01</p><h1>All or nothing</h1><div class="intro"><p>You send Jenny $80. That means taking $80 out of your account and putting $80 into hers. If the first happens and the second doesn't, the money is gone. How do we make the two changes happen together, or not at all?</p>
 <p>Money is stored in cents: 10000 is $100.00, and 2000 is $20.00.</p>
-<p>If you haven't connected to PostgreSQL yet, follow the setup and connection instructions on the <a href="/trip/">start page</a> or in the README.</p></div><h2 class="part">Part 1 · You're already using transactions</h2>
+<p>If you haven't connected to PostgreSQL yet, follow the setup and connection instructions on the <a href="/">start page</a> or in the README.</p></div><h2 class="part">Part 1 · You're already using transactions</h2>
 <section class="step t-psql"><h3>Reset the bank</h3><p class="note">The psql command <code>\i</code> runs the SQL in a file. Here, <code>reset.sql</code> restores the practice tables to their starting state, then displays the <code>accounts</code> table so we can see the starting balances.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
 <pre class="out"> id | owner | balance_cents
@@ -26,7 +26,8 @@ DETAIL:  Failing row contains (2, Jenny, -1000).</pre>
 ----+-------+---------------
   1 | You   |         10000  ← your $60 never came out
   2 | Jenny |          5000</pre>
-<p class="note">Your balance is unchanged too. By default, PostgreSQL runs <strong>each statement as its own transaction</strong>. That's why the fee was all-or-nothing.</p></section>
+<p class="note">Your balance is unchanged too. By default, PostgreSQL runs <strong>each statement as its own transaction</strong>. That's why the fee was all-or-nothing.</p>
+<p class="note"><strong>Note:</strong> If the bank wanted to charge only accounts that can afford the fee, it could add <code>WHERE balance_cents &gt;= 6000</code>. That would charge your account and skip Jenny's.</p></section>
 <h2 class="part">Part 2 · A transfer is two statements</h2>
 <p class="note">Now we'll try a transfer using two separate statements: one withdraws $80 from your account, and the other deposits it into Jenny's. The deposit has a typo: it uses account 99, which doesn't exist.</p>
 <section class="step t-sql"><h3>Send Jenny $80, with a typo in her account number</h3><div class="predict"><b>Predict</b><p>What will happen to your balance and Jenny's when the deposit uses an account number that doesn't exist?</p></div>
@@ -202,4 +203,4 @@ COMMIT;</textarea></div>
 <p class="note">All three changes landed together.</p></section>
 <h2 class="part">What to take away</h2>
 <ul class="takeaways"><li>Every statement is already all-or-nothing.</li><li><code>BEGIN</code> … <code>COMMIT</code> groups as many statements as you need. <code>ROLLBACK</code> discards their changes instead.</li><li>An <code>ERROR</code> aborts a transaction, but a surprising result doesn't. UPDATE 0 isn't an error: your code has to check, or a constraint has to turn the mistake into one.</li><li>Once a statement fails, the transaction is aborted. If you try to <code>COMMIT</code>, PostgreSQL rolls it back instead.</li></ul>
-<p class="note">Next: two ATMs withdraw from the same account at the same time. <a href="/trip/02-lost-updates/">Exercise 2</a> shows that a transaction alone doesn't stop that from going wrong.</p></main></div><script src="/trip/trip.js"></script></body></html>
+<p class="note">Next: two ATMs withdraw from the same account at the same time. <a href="/02-lost-updates/">Exercise 2</a> shows that a transaction alone doesn't stop that from going wrong.</p></main></div><script src="/trip.js"></script></body></html>

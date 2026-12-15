@@ -29,7 +29,7 @@
 -- The operating system may still have file data cached in memory. The psql
 -- sessions disconnect when the container stops.
 --
--- See [lesson 2](/trip/02-lost-updates/) for how to open sessions A and B,
+-- See [lesson 2](/02-lost-updates/) for how to open sessions A and B,
 -- and reconnect after the container restarts.
 --
 -- [A] Set up the shortcuts
@@ -323,4 +323,4 @@ SELECT pg_xact_status(:'xid'::xid8);                        -- aborted
 -- and [synchronous_commit](https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT).
 --
 -- Next: how can two transactions see different versions of the same row?
--- [Lesson 4](/trip/04-mvcc/) explores multiversion concurrency control (MVCC).
+-- [Lesson 4](/04-mvcc/) explores multiversion concurrency control (MVCC).
