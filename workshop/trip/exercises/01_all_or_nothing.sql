@@ -3,15 +3,13 @@
 -- ============================================================================
 -- Terminals: one.   Time: 25–30 min.   Level: introductory.
 --
--- Transferring money between accounts means taking money out of
--- one account and putting it into another. If the first happens and the second
--- doesn't, the money is gone. How do we make the two changes happen together,
--- or not at all?
+-- A transaction groups database changes so they happen together or not at all.
+-- Let's start with a single statement and see what happens when it fails.
 --
 -- If you haven't connected to PostgreSQL yet, follow the setup instructions on
 -- the [start page](/).
 --
--- Part 1 · One statement is already a transaction -----------------------------------
+-- Part 1 · One statement, two rows -----------------------------------
 
 -- We'll first see how PostgreSQL handles a single statement. The bank will
 -- charge each account a $60 fee.
@@ -23,7 +21,7 @@
 \i workshop/trip/reset.sql
 --  id | owner | balance
 -- ----+-------+---------
---   1 | You   |     100
+--   1 | You   |     200
 --   2 | Jenny |      50
 
 -- [psql] Inspect the accounts table
@@ -34,7 +32,7 @@
 -- Under "Check constraints", find `CHECK (balance >= 0)`. If the
 -- output opens in a pager, press `q` to return to the PostgreSQL prompt.
 
--- PREDICT: you have $100 and Jenny has $50. What happens to your balance?
+-- PREDICT: you have $200 and Jenny has $50. What happens to your balance?
 
 -- [SQL] Charge the fee
 UPDATE accounts SET balance = balance - 60;
@@ -48,10 +46,10 @@ UPDATE accounts SET balance = balance - 60;
 SELECT id, owner, balance FROM accounts ORDER BY id;
 --  id | owner | balance
 -- ----+-------+---------
---   1 | You   |     100
+--   1 | You   |     200
 --   2 | Jenny |      50
 
--- Your balance is unchanged too. **A single statement is all-or-nothing**:
+-- Your balance is unchanged too. **A single statement is atomic** (all-or-nothing):
 -- when the fee fails for Jenny, none of the statement's changes are saved.
 
 -- By default, PostgreSQL runs each statement as its own transaction. The fee
@@ -59,10 +57,10 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- A transfer takes two statements. What happens if one of them fails?
 
 
--- Part 2 · What if the withdrawal fails? ---------------------------------------
+-- Part 2 · A transfer split in two --------------------------------------------
 
--- Let's try to send Jenny $150 using two statements: one withdraws the money
--- from your account, and the other deposits it into hers. You don't have enough
+-- Let's try to send Jenny $250. We'll need two statements: one withdraws the
+-- money from your account, and the other deposits it into hers. You don't have enough
 -- to cover the withdrawal, but we'll still run the deposit to see what happens
 -- if the app doesn't stop when the first statement fails.
 
@@ -72,23 +70,23 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- PREDICT: the withdrawal will fail. What happens if we still run the deposit?
 
 -- [SQL] Try the transfer and look at the balances
-UPDATE accounts SET balance = balance - 150 WHERE id = 1;
-UPDATE accounts SET balance = balance + 150 WHERE id = 2;
+UPDATE accounts SET balance = balance - 250 WHERE id = 1;
+UPDATE accounts SET balance = balance + 250 WHERE id = 2;
 SELECT id, owner, balance FROM accounts ORDER BY id;
 -- ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_check"
 -- DETAIL:  Failing row contains (1, You, -50).
 -- UPDATE 1
 --  id | owner | balance
 -- ----+-------+---------
---   1 | You   |     100  ← withdrawal failed
---   2 | Jenny |     200  ← deposit succeeded
+--   1 | You   |     200  ← withdrawal failed
+--   2 | Jenny |     300  ← deposit succeeded
 
 -- The constraint rejects the withdrawal because your balance would be -50.
 -- The failed withdrawal didn't stop the next statement. Each ran in its own
--- transaction, so Jenny received $150 even though it never left your account.
+-- transaction, so Jenny received $250 even though it never left your account.
 
 
--- Part 3 · Group the transfer with BEGIN and COMMIT ---------------------------
+-- Part 3 · Group the transfer -------------------------------------------------
 
 -- We can group both transfer statements in one transaction.
 -- [`BEGIN`](https://www.postgresql.org/docs/17/sql-begin.html) starts it;
@@ -111,7 +109,7 @@ UPDATE accounts SET balance = balance + 80 WHERE id = 2;
 SELECT id, owner, balance FROM accounts ORDER BY id;
 --  id | owner | balance
 -- ----+-------+---------
---   1 | You   |      20
+--   1 | You   |     120
 --   2 | Jenny |     130
 
 -- This connection sees the changes, but we haven't committed them yet. Leave
@@ -130,13 +128,13 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 SELECT id, owner, balance FROM accounts ORDER BY id;
 --  id | owner | balance
 -- ----+-------+---------
---   1 | You   |     100
+--   1 | You   |     200
 --   2 | Jenny |      50
 
 -- The second connection sees the original balances because the transfer hasn't
 -- been committed. PostgreSQL uses **multiversion concurrency control (MVCC)**
 -- to manage which versions of data each transaction can see. We'll explore it
--- further in [lesson 4](/04-mvcc/).
+-- further in [the MVCC lesson](/04-mvcc/).
 
 -- [SQL] Return to the first connection and commit the transfer
 COMMIT;
@@ -148,7 +146,7 @@ COMMIT;
 SELECT id, owner, balance FROM accounts ORDER BY id;
 --  id | owner | balance
 -- ----+-------+---------
---   1 | You   |      20
+--   1 | You   |     120
 --   2 | Jenny |     130
 
 -- Now the second connection sees the committed transfer. Continue in the first
@@ -156,14 +154,14 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 
 -- Part 4 · An error inside a transaction --------------------------------------
 
--- Let's try the $150 transfer again, this time inside a transaction.
+-- Let's try the $250 transfer again, this time inside a transaction.
 
 -- [psql] Reset the bank
 \i workshop/trip/reset.sql
 
--- [SQL] Start a transaction and try to withdraw $150
+-- [SQL] Start a transaction and try to withdraw $250
 BEGIN;
-UPDATE accounts SET balance = balance - 150 WHERE id = 1;
+UPDATE accounts SET balance = balance - 250 WHERE id = 1;
 -- ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_check"
 -- DETAIL:  Failing row contains (1, You, -50).
 
@@ -172,7 +170,7 @@ UPDATE accounts SET balance = balance - 150 WHERE id = 1;
 -- PREDICT: if we try the deposit now, will PostgreSQL run it?
 
 -- [SQL] Try the deposit anyway
-UPDATE accounts SET balance = balance + 150 WHERE id = 2;
+UPDATE accounts SET balance = balance + 250 WHERE id = 2;
 -- ERROR:  current transaction is aborted, commands ignored until end of transaction block
 
 -- The error aborted the transaction, so PostgreSQL rejects the deposit.
@@ -191,7 +189,7 @@ COMMIT;
 SELECT id, owner, balance FROM accounts ORDER BY id;
 --  id | owner | balance
 -- ----+-------+---------
---   1 | You   |     100
+--   1 | You   |     200
 --   2 | Jenny |      50
 
 -- Neither balance changed. The transaction stopped the failed withdrawal and
@@ -221,7 +219,7 @@ UPDATE accounts SET balance = balance + 80 WHERE id = 99;
 SELECT id, owner, balance FROM accounts ORDER BY id;
 --  id | owner | balance
 -- ----+-------+---------
---   1 | You   |      20  ← visible in this transaction
+--   1 | You   |     120  ← visible in this transaction
 --   2 | Jenny |      50
 
 -- [SQL] Roll back the transfer
@@ -229,7 +227,7 @@ ROLLBACK;
 SELECT id, owner, balance FROM accounts ORDER BY id;
 --  id | owner | balance
 -- ----+-------+---------
---   1 | You   |     100  ← back
+--   1 | You   |     200  ← back
 --   2 | Jenny |      50
 
 -- Real app code does exactly this: **check the row count, ROLLBACK if it's off.**
@@ -260,10 +258,10 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 --   }
 
 -- The throw is you noticing UPDATE 0. The catch is you typing ROLLBACK.
--- A database error (like the constraint error in Part 4) lands in the same catch.
+-- A database error (like the constraint error above) lands in the same catch.
 
 -- And if the process crashes between the two UPDATEs? The connection drops,
--- and Postgres rolls back everything that wasn't committed. (Exercise 3
+-- and Postgres rolls back everything that wasn't committed. (The recovery lesson
 -- shows how.)
 
 

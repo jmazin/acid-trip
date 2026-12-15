@@ -1,13 +1,13 @@
 -- ============================================================================
 -- Exercise 2 · Lost updates: when BEGIN and COMMIT aren't enough
 -- ============================================================================
--- Terminals: A and B (ATM A and ATM B).   Time: 15 min.   Level: introductory.
--- Your account has $100. Two ATMs each withdraw $80. The app
+-- Terminals: A and B (ATM A and ATM B).   Time: 25–30 min.   Level: introductory.
+-- Your account has $200. In the first examples, two ATMs each withdraw $150. The app
 -- reads the balance, works out the new balance in application code, and
 -- writes that number back. Each ATM also files a receipt.
 --
 -- This lesson uses two connections, named A and B. If your connections from
--- lesson 1 are still open, type `\q` in each to return to your regular
+-- the previous lessons are still open, type `\q` in each to return to your regular
 -- terminals. Then, from the project directory, run the A command in one
 -- terminal and the B command in another. Choose the commands for your system.
 --
@@ -49,12 +49,12 @@ BEGIN;
 SELECT balance FROM accounts WHERE id = 1;
 --  balance
 -- ---------
---     100
+--     200
 
--- [B] Withdraw $80
+-- [B] Withdraw $150
 -- B is not in an explicit transaction, so this statement commits on its own.
 
-UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+UPDATE accounts SET balance = balance - 150 WHERE id = 1;
 
 -- PREDICT: A is still in the same transaction. What balance will it read now?
 
@@ -63,50 +63,51 @@ SELECT balance FROM accounts WHERE id = 1;
 COMMIT;
 --  balance
 -- ---------
---      20
+--      50
 
 -- A's second `SELECT` sees B's committed change, even though A's transaction
 -- began before B made it. Now let's see why this doesn't necessarily prevent
 -- lost updates.
 
--- Part 2 · Two ATMs, one balance --------------------------------------------
+-- Part 2 · Two ATMs, one balance ----------------------------------------------
 
 -- [A] Reset the bank for the ATM example
 \i workshop/trip/reset.sql
 
--- Each ATM will read the balance, calculate the new balance and store it
--- before writing it back.
+-- The account has $200. Each ATM tries to withdraw $150: it reads the balance,
+-- calculates a new balance in application code, and stores it before writing
+-- it back. We'll use psql to act out what the application does.
 
 -- [A] ATM A opens a transaction, reads, calculates
 BEGIN;
-SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 150 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM A will write :new_balance
--- → ATM A will write 20
+-- → ATM A will write 50
 
 -- Here psql plays the application: `\gset` stores the result in a variable,
 -- `\echo` displays it, and `:new_balance` uses it.
 
 -- [B] ATM B opens a transaction, reads, calculates
 BEGIN;
-SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 150 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM B will write :new_balance
--- → ATM B will write 20 (A hasn't written anything yet)
+-- → ATM B will write 50 (A hasn't written anything yet)
 
--- [A] ATM A writes. This takes a *row lock* on account 1.
+-- [A] ATM A writes
 UPDATE accounts SET balance = :new_balance WHERE id = 1;   -- UPDATE 1
-INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 150);
 
 -- PREDICT: B now writes. Will it wait? Will it fail when A commits?
 
 -- [B] ⏳ ATM B writes. Blocks: A holds the row lock.
 UPDATE accounts SET balance = :new_balance WHERE id = 1;
 
--- When A updated the row, PostgreSQL automatically took a **row lock**. Another transaction
+-- When A updated the row, PostgreSQL automatically took a **row lock** on account 1. Another transaction
 -- that wants to change that row **must wait until A commits or rolls back**.
 
 -- A changed account 1, but A hasn't committed. A might still ROLLBACK, and
 -- then its change would disappear. So Postgres doesn't know yet which
--- version of the row is real: the old 100, or A's 20.
+-- version of the row is real: the old 200, or A's 50.
 
 -- If B could change the row now, it might build on a change that's about to
 -- vanish. Postgres won't allow that.
@@ -126,12 +127,12 @@ WHERE datname = current_database() AND pid <> pg_backend_pid();
 COMMIT;
 
 -- [B] ATM B files its receipt and commits too
-INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-B-1', 1, 80);
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-B-1', 1, 150);
 COMMIT;
 
 -- [A] What happened?
-SELECT balance FROM accounts WHERE id = 1;           -- 20
-SELECT count(*), sum(amount) FROM receipts;          -- 2 | 160
+SELECT balance FROM accounts WHERE id = 1;           -- 50
+SELECT count(*), sum(amount) FROM receipts;          -- 2 | 300
 -- The lock made B wait, but B then wrote the number it had calculated from
 -- the earlier balance, replacing A's update. This is a *lost update*.
 -- That balance was current when B read it, but became
@@ -139,148 +140,276 @@ SELECT count(*), sum(amount) FROM receipts;          -- 2 | 160
 -- Read Committed doesn't protect a calculation made from an earlier read.
 
 
--- Part 3 · Update using the current balance ---------
+-- Part 3 · Update the current balance -----------------------------------------
 
--- What were the ATMs doing? Each read the balance, calculated 20, and
+-- What were the ATMs doing? Each read the balance, calculated 50, and
 -- stored it in `new_balance` before writing it back. That's a common pattern
 -- in application code: read a value, calculate, then save the result. Here,
--- though, both calculations used the same $100 balance. B's stored result
+-- though, both calculations used the same $200 balance. B's stored result
 -- didn't change when A withdrew money.
 
--- What if each ATM asks PostgreSQL to subtract $80 from the current balance,
--- instead of writing a number calculated from an earlier read? This is an
--- *atomic* `UPDATE`: the calculation and update happen in one statement.
+-- What if each ATM asks PostgreSQL to subtract $150 from the current balance,
+-- instead of writing a number calculated from an earlier read? Like the updates
+-- in the all-or-nothing lessons, this `UPDATE` is atomic. It also calculates the new balance
+-- within the statement, using the current balance rather than a value saved
+-- from an earlier read.
 
 -- [A] Reset
 \i workshop/trip/reset.sql
 
 -- [A] ATM A: subtract from the current balance
--- PREDICT: if both ATMs try this update, can they both withdraw $80 from
--- the $100 account?
+-- PREDICT: if both ATMs try this update, can they both withdraw $150 from
+-- the $200 account?
 
 BEGIN;
-UPDATE accounts SET balance = balance - 80
+UPDATE accounts SET balance = balance - 150
 WHERE id = 1
-RETURNING balance;                                   -- 20, UPDATE 1
+RETURNING balance;                                   -- 50, UPDATE 1
 
 -- [B] ⏳ ATM B: same statement. Blocks on the row lock.
 BEGIN;
-UPDATE accounts SET balance = balance - 80
+UPDATE accounts SET balance = balance - 150
 WHERE id = 1
 RETURNING balance;
 
 -- [A] ATM A files its receipt and commits. B unblocks and gets an error.
-INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 150);
 COMMIT;
 -- B: ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_check"
--- DETAIL:  Failing row contains (1, You, -60).
+-- DETAIL:  Failing row contains (1, You, -100).
 
--- B's update tries to subtract $80 from the remaining $20. The balance
+-- B's update tries to subtract $150 from the remaining $50. The balance
 -- constraint rejects the negative result, so B's transaction has failed.
 
 -- [B] Roll back. The app declines the withdrawal: no receipt, no cash.
 ROLLBACK;
 
 -- [A] Correct
-SELECT balance FROM accounts WHERE id = 1;           -- 20
-SELECT count(*), sum(amount) FROM receipts;          -- 1 | 80
--- After the wait, PostgreSQL applies B's update to the current $20 balance.
+SELECT balance FROM accounts WHERE id = 1;           -- 50
+SELECT count(*), sum(amount) FROM receipts;          -- 1 | 150
+-- After the wait, PostgreSQL applies B's update to the current $50 balance.
 -- The result would be negative, so the constraint rejects the update.
 
 
--- Part 4 · Lock the row before reading ------
+-- Part 4 · Lock the row before checking the daily limit ----------------------
 
--- The atomic `UPDATE` in Part 3 protects the balance. But suppose the bank
--- also has a daily withdrawal limit. The app needs to check today's
--- withdrawals as well as the balance before deciding whether to proceed.
--- Under Read Committed, two ATMs can both see the same total before either
--- withdrawal commits, because their checks don't wait for each other.
---
--- One option is for each ATM to lock the account row *before checking* the
--- daily total. We won't implement that limit here, but we'll use the account
--- balance to demonstrate how locking before a check works.
+-- Section · Two checks, one limit ---------------------------------------------
 
--- We can say "read this row and lock it, because I'm about to change it"
--- with `SELECT ... FOR UPDATE`. Taking the lock before doing the work is
--- called *pessimistic locking*.
--- In Part 2 the lock came at the WRITE, after both ATMs had already read
--- 100. Here it comes at the READ. B's locking read waits until A is done,
--- then reads the updated balance instead of calculating from the old one.
---
--- Catch: only other locking reads and writes wait. A plain `SELECT` still
--- reads straight through. Every code path that reads-then-writes this row
--- has to use `SELECT ... FOR UPDATE`, or the lost update comes back.
+-- For this example, the bank has a $100 daily withdrawal limit. The account has $200, so
+-- it can afford two $80 withdrawals, but together they exceed the daily limit.
+-- The app checks today's receipts before it approves a withdrawal.
+-- We'll play the app and decide whether to proceed after each check.
 
--- [A] Reset
+-- [A] Reset the bank
 \i workshop/trip/reset.sql
 
--- [A] ATM A reads WITH a row lock, then calculates
+-- [A] ATM A checks today's total
 BEGIN;
-SELECT balance - 80 AS new_balance
-FROM accounts WHERE id = 1 FOR UPDATE \gset
-\echo ATM A calculated :new_balance
--- → ATM A calculated 20
+SELECT COALESCE(sum(amount), 0) AS withdrawn_today FROM receipts
+WHERE account_id = 1 AND created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day';
+--  withdrawn_today
+-- -----------------
+--                0
 
--- [B] ⏳ ATM B tries the same locking read. Blocks, before it has read anything.
+-- [B] ATM B checks before A records a withdrawal
 BEGIN;
-SELECT balance - 80 AS new_balance
-FROM accounts WHERE id = 1 FOR UPDATE \gset
-\echo ATM B calculated :new_balance
+SELECT COALESCE(sum(amount), 0) AS withdrawn_today FROM receipts
+WHERE account_id = 1 AND created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day';
+--  withdrawn_today
+-- -----------------
+--                0
 
--- [A] ATM A calculated 20, so write, file the receipt, and commit.
-UPDATE accounts SET balance = :new_balance WHERE id = 1;
+-- Both checks say $80 is within the limit. Each app decides to proceed.
+
+-- [A] ATM A withdraws, records the receipt, and commits
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
 INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
 COMMIT;
 
--- [B] B's read has now returned and displays the result.
--- → ATM B calculated -60
--- The result is negative, so the app declines the withdrawal.
+-- [B] ATM B proceeds based on its earlier check
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-B-1', 1, 80);
+COMMIT;
+
+-- [A] Check the result
+SELECT balance FROM accounts WHERE id = 1;                 -- 40
+SELECT count(*), sum(amount) FROM receipts;                -- 2 | 160
+-- Both withdrawals were affordable, but together they exceeded the $100
+-- daily limit. The balance constraint doesn't check the receipts.
+
+-- Section · Lock before checking ----------------------------------------------
+
+-- We need to coordinate the check and withdrawal. Each ATM can first lock the
+-- same account row with `SELECT ... FOR UPDATE`, then check the receipts.
+-- The second ATM's locking read waits until the first transaction ends. This
+-- works only if every withdrawal uses `FOR UPDATE` before checking: a plain
+-- `SELECT` still reads without waiting.
+
+-- [A] Reset and try again
+\i workshop/trip/reset.sql
+
+-- [A] Lock the account, then check today's total
+BEGIN;
+SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;
+SELECT COALESCE(sum(amount), 0) AS withdrawn_today FROM receipts
+WHERE account_id = 1 AND created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day';
+--  withdrawn_today
+-- -----------------
+--                0
+
+-- [B] ⏳ Try to lock the same account. This waits for A.
+BEGIN;
+SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;
+
+-- [A] Withdraw $80, record the receipt, and commit
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
+COMMIT;
+
+-- [B] The lock is acquired. Now check today's total.
+SELECT COALESCE(sum(amount), 0) AS withdrawn_today FROM receipts
+WHERE account_id = 1 AND created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day';
+--  withdrawn_today
+-- -----------------
+--               80
+
+-- Another $80 would exceed the $100 limit, so the app declines and rolls back.
 ROLLBACK;
 
--- [A] Correct again
-SELECT balance FROM accounts WHERE id = 1;           -- 20
-SELECT count(*), sum(amount) FROM receipts;          -- 1 | 80
+-- [A] Check the result
+SELECT balance FROM accounts WHERE id = 1;                 -- 120
+SELECT count(*), sum(amount) FROM receipts;                -- 1 | 80
+-- The limit is application logic; PostgreSQL doesn't enforce it automatically.
+-- The lock makes the checks take turns. Plain reads can still proceed.
 
 
 -- Part 5 · Repeatable Read and retries -------------------------------------
 
--- `SELECT ... FOR UPDATE` locks the rows it reads. But sometimes an app just
--- needs a consistent view without locking rows. Imagine an account summary
--- that reads the balance and withdrawal history in separate queries. It
--- doesn't update the account, so it doesn't need `FOR UPDATE`. Under Read
--- Committed, a withdrawal could commit between those queries, so the history
--- could include a withdrawal that the balance doesn't reflect.
---
--- Another approach is to use a different isolation level: Repeatable Read.
--- PostgreSQL takes a snapshot at the transaction's first query. Later queries
--- in the transaction see that same snapshot, plus the transaction's own changes. The summary can read a
--- consistent view while other transactions continue to make changes.
---
--- However, if another transaction changes and commits a row after the snapshot,
--- PostgreSQL **rejects an attempt to update that row**. The transaction must be
--- rolled back and retried. Repeatable Read doesn't prevent every concurrency
--- problem.
+-- Section · A summary caught between two reads --------------------------------
 
--- Let's return to the ATMs to see what happens when transactions also write.
--- Both will read $100 and calculate $20. A writes first; B waits. When A
--- commits, will B's update succeed as it did under Read Committed?
+-- A bank summary reads your balance and Jenny's in separate queries, then adds
+-- them together. A transfer between the accounts shouldn't change their total.
+-- Under Read Committed, can a transfer between the reads change the result?
+
+-- [A] Reset the bank
+\i workshop/trip/reset.sql
+
+-- [A] Start the summary and remember your balance
+BEGIN;
+SELECT balance AS yours FROM accounts WHERE id = 1 \gset
+\echo Your balance: :yours
+-- → Your balance: 200
+
+-- [B] Transfer $80 to Jenny and commit
+BEGIN;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+UPDATE accounts SET balance = balance + 80 WHERE id = 2;
+COMMIT;
+
+-- [A] Read Jenny's balance and add it to the earlier result
+SELECT balance AS jenny FROM accounts WHERE id = 2 \gset
+SELECT :yours AS yours, :jenny AS jenny, :yours + :jenny AS total;
+COMMIT;
+--  yours | jenny | total
+-- -------+-------+-------
+--    200 |   130 |   330
+
+-- The summary combines your old balance with Jenny's new one. It reports $330,
+-- even though the total was $250 both before and after the transfer.
+
+-- Section · Lock both accounts ------------------------------------------------
+
+-- We could lock both account rows before reading them. Let's try that.
+
+-- [A] Reset, start the summary, and lock both accounts
+\i workshop/trip/reset.sql
+BEGIN;
+SELECT id, balance FROM accounts WHERE id IN (1, 2) ORDER BY id FOR UPDATE;
+
+-- [B] ⏳ Try the transfer. The first update waits for A's lock.
+BEGIN;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+
+-- [A] Read both balances and finish the summary
+SELECT balance AS yours FROM accounts WHERE id = 1 \gset
+SELECT balance AS jenny FROM accounts WHERE id = 2 \gset
+SELECT :yours AS yours, :jenny AS jenny, :yours + :jenny AS total;
+COMMIT;
+--  yours | jenny | total
+-- -------+-------+-------
+--    200 |    50 |   250
+
+-- [B] The first update has finished. Complete the transfer and commit.
+UPDATE accounts SET balance = balance + 80 WHERE id = 2;
+COMMIT;
+
+-- The summary was consistent, but the transfer had to wait for it to finish.
+-- Can we get a consistent summary without making the transfer wait?
+
+-- Section · A consistent snapshot ---------------------------------------------
+
+-- We can change the transaction's isolation level from Read Committed to
+-- Repeatable Read. It uses the same snapshot for each query in the transaction.
+-- Let's try the summary again while the transfer runs between its reads.
+
+-- [A] Reset, start a Repeatable Read transaction, and read your balance
+\i workshop/trip/reset.sql
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+SELECT balance AS yours FROM accounts WHERE id = 1 \gset
+\echo Your balance: :yours
+-- → Your balance: 200
+
+-- [B] Transfer $80 to Jenny and commit
+BEGIN;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+UPDATE accounts SET balance = balance + 80 WHERE id = 2;
+COMMIT;
+
+-- [A] Read Jenny's balance and calculate the total
+SELECT balance AS jenny FROM accounts WHERE id = 2 \gset
+SELECT :yours AS yours, :jenny AS jenny, :yours + :jenny AS total;
+COMMIT;
+--  yours | jenny | total
+-- -------+-------+-------
+--    200 |    50 |   250
+
+-- The summary sees both balances as they were when its first query ran. The
+-- transfer committed without waiting, but its changes aren't in this summary.
+
+-- [A] Check the current balances in a new transaction
+SELECT id, owner, balance FROM accounts ORDER BY id;
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |     120
+--   2 | Jenny |     130
+
+-- Section · When a write conflicts --------------------------------------------
+
+-- A Repeatable Read transaction can also write. If another transaction changes
+-- and commits a row after its snapshot, PostgreSQL rejects an attempt to update
+-- that row. The transaction must roll back and retry. Let's see this with the
+-- two ATMs from the lost-update example.
+
+-- Let's see what happens when the ATMs also write. Both will read $200 and
+-- calculate $50. A writes first; B waits. When A commits, will B's update
+-- succeed as it did under Read Committed?
 
 -- [A] Reset
 \i workshop/trip/reset.sql
 
 -- [A] ATM A
 BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 150 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM A calculated :new_balance
 
 -- [B] ATM B
 BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 150 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM B calculated :new_balance
 
 -- [A] ATM A writes
 UPDATE accounts SET balance = :new_balance WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 150);
 
 -- [B] ⏳ ATM B writes. Blocks on the row lock, as before.
 UPDATE accounts SET balance = :new_balance WHERE id = 1;
@@ -294,13 +423,13 @@ ROLLBACK;
 
 -- [B] The retry reads the new balance, so it is declined
 BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 150 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM B would write :new_balance
--- → ATM B would write -60: negative, so the app declines
+-- → ATM B would write -100: negative, so the app declines
 ROLLBACK;
 
 -- [A] Correct
-SELECT balance FROM accounts WHERE id = 1;           -- 20
+SELECT balance FROM accounts WHERE id = 1;           -- 50
 SELECT count(*) FROM receipts;                             -- 1
 
 -- What to take away ----------------------------------------------------------

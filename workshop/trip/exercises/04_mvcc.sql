@@ -2,13 +2,13 @@
 -- Exercise 4 · MVCC: one row, several versions
 -- ============================================================================
 -- Terminals: A and B.   Time: 10 min.   Level: introductory.
--- This lesson uses sessions A and B. See [lesson 2](/02-lost-updates/) for how to open them.
+-- This lesson uses sessions A and B. See [the isolation lessons](/02-lost-updates/) for how to open them.
 -- This lesson takes a closer look at how PostgreSQL keeps multiple row versions.
 --
 -- The problem: ATM A is halfway through a withdrawal. It has changed your
--- balance to $20 but hasn't committed. ATM B reads your balance right now.
--- It doesn't wait, and it sees $100. But A already changed the row. Where
--- does B's $100 come from?
+-- balance to $120 but hasn't committed. ATM B reads your balance right now.
+-- It doesn't wait, and it sees $200. But A already changed the row. Where
+-- does B's $200 come from?
 --
 -- The answer: an `UPDATE` creates a new version of the row and leaves the
 -- old one in place. Each reader picks the version it's allowed to see. That's
@@ -27,7 +27,7 @@
 --
 -- The rule, roughly: you see a version if its `xmin` committed and its `xmax`
 -- didn't. (Your snapshot decides which commits count for you. That's the
--- difference between Read Committed and Repeatable Read in lesson 2.)
+-- difference between Read Committed and Repeatable Read in the isolation lessons.)
 --
 -- [A] Set up the page shortcut
 -- Run this in A to define a shortcut we'll use in the exercise:
@@ -46,7 +46,7 @@
 -- [A] Look at the page
 :page
 --  slot | lp_flags | xmin | xmax | ctid
---     1 |        1 |  740 |    0 | (0,1)      ← You, $100
+--     1 |        1 |  740 |    0 | (0,1)      ← You, $200
 --     2 |        1 |  740 |    0 | (0,2)      ← Jenny, $50
 
 -- Two rows, two versions, both created by the reset's INSERT (xid 740 here;
@@ -58,7 +58,7 @@ UPDATE accounts SET balance = balance - 80 WHERE id = 1;
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  ctid  | xmin | xmax | balance
 -- -------+------+------+---------
--- (0,3) |  745 |    0 |      20
+-- (0,3) |  745 |    0 |     120
 
 -- A sees its own new version: slot 3, created by A (xid 745).
 
@@ -68,7 +68,7 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  ctid  | xmin | xmax | balance
 -- -------+------+------+---------
--- (0,1) |  740 |  745 |     100
+-- (0,1) |  740 |  745 |     200
 
 -- B doesn't wait, and it gets a DIFFERENT version: slot 1, the original.
 -- Its `xmax` says "replaced by 745", but 745 hasn't committed, so for B this
@@ -77,9 +77,9 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 -- [A] Both versions are physically on the page
 :page
 --  slot | lp_flags | xmin | xmax | ctid
---     1 |        1 |  740 |  745 | (0,3)      ← You, $100: replaced by 745
+--     1 |        1 |  740 |  745 | (0,3)      ← You, $200: replaced by 745
 --     2 |        1 |  740 |    0 | (0,2)      ← Jenny
---     3 |        1 |  745 |    0 | (0,3)      ← You, $20: created by 745
+--     3 |        1 |  745 |    0 | (0,3)      ← You, $120: created by 745
 
 -- Two rows, three versions. Slot 1's `ctid` points at slot 3: "my newer
 -- version is over there." The `UPDATE` never touched slot 1's balance. It
@@ -97,7 +97,7 @@ COMMIT;
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  ctid  | xmin | xmax | balance
 -- -------+------+------+---------
--- (0,3) |  745 |    0 |      20
+-- (0,3) |  745 |    0 |     120
 
 -- 745 committed, so now B sees slot 3.
 
@@ -117,7 +117,7 @@ VACUUM accounts;
 --     2 |        1 |  740 |    0 | (0,2)
 --     3 |        1 |  745 |    0 | (0,3)
 
--- The $100 version is gone. `lp_flags` 2 means "redirect": slot 1 just points
+-- The $200 version is gone. `lp_flags` 2 means "redirect": slot 1 just points
 -- to slot 3. It has to stay, because the index on id still points at slot 1:
 -- the `UPDATE` didn't add an index entry (the WAL exercise calls this a HOT
 -- update).
@@ -137,7 +137,7 @@ ROLLBACK;
 --     1 |        2 |      |      |
 --     2 |        1 |  740 |    0 | (0,2)
 --     3 |        1 |  745 |  748 | (0,4)      ← "replaced by 748"
---     4 |        1 |  748 |    0 | (0,4)      ← the $10 version, still here
+--     4 |        1 |  748 |    0 | (0,4)      ← the $110 version, still here
 SELECT pg_xact_status(:'xid'::xid8);        -- aborted
 -- `ROLLBACK` didn't touch the page either. The new version is still there,
 -- and slot 3 still says "replaced by 748". Postgres only recorded "748
@@ -148,25 +148,21 @@ SELECT pg_xact_status(:'xid'::xid8);        -- aborted
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  ctid  | xmin | xmax | balance
 -- -------+------+------+---------
--- (0,3) |  745 |  748 |      20
+-- (0,3) |  745 |  748 |     120
 
 -- You still see slot 3, even though its `xmax` says 748. 748 aborted, so
 -- that `xmax` doesn't count.
 --
 -- The old row version is still available after `ROLLBACK`. Other transactions
 -- ignore the uncommitted version, preserving the all-or-nothing behavior from
--- lesson 1.
+-- the all-or-nothing lessons.
 
 
 -- What to take away ------------------------------------------------------------
 --
--- * `UPDATE` creates a new row version and stamps the old one's `xmax`.
---   `DELETE` stamps `xmax` on the old version.
--- * `COMMIT` and `ROLLBACK` record the transaction's outcome. Readers use
---   that outcome to decide which version they see.
--- * An ordinary `SELECT` can read a visible version without waiting for a
---   concurrent update to the row.
--- * Dead versions can be cleaned up by `VACUUM`.
+-- * An `UPDATE` creates a new row version. Readers use transaction outcomes
+--   to choose a visible version without waiting for a concurrent update.
+-- * Old versions can remain on the page until `VACUUM` reclaims their space.
 --
 -- The WAL lesson uses the same rule to explain what happens to an
 -- uncommitted change after a crash.

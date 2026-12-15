@@ -35,7 +35,7 @@ CREATE TABLE transfers (
   created_at   timestamptz NOT NULL DEFAULT now()
 );
 
-INSERT INTO accounts VALUES (1, 'You', 100), (2, 'Jenny', 50);   -- $100 and $50
+INSERT INTO accounts VALUES (1, 'You', 200), (2, 'Jenny', 50);   -- $200 and $50
 
 RESET client_min_messages;
 \unset QUIET

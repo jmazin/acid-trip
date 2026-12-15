@@ -12,7 +12,7 @@ let state;
 let history = [];
 
 function freshPage() {
-  return { you: [{ val: 100, xmin: OLD, xmax: null }], jenny: [{ val: 50, xmin: OLD, xmax: null }] };
+  return { you: [{ val: 200, xmin: OLD, xmax: null }], jenny: [{ val: 50, xmin: OLD, xmax: null }] };
 }
 
 function reset() {
@@ -76,7 +76,7 @@ const latest = (page, acct) => page[acct][page[acct].length - 1].val;
 const steps = {
   ready() {
     state.rid = 'TR-' + Math.random().toString(16).slice(2, 6);
-    append('Heap / UPDATE', 'You −$80', { acct: 'you', val: 20 });
+    append('Heap / UPDATE', 'You −$80', { acct: 'you', val: 120 });
     state.client = ['Sending…', 'busy'];
     state.wireYou = { req: 'send $80 to Jenny · ' + state.rid };
     state.wireDb = { req: 'BEGIN · check ' + state.rid + ' · UPDATE you', reply: 'UPDATE 1' };
@@ -194,12 +194,12 @@ function view() {
   const flushedSome = state.wal.some(r => r.flushed);
   const diskHasHalf = Object.values(state.disk.page).flat().some(v => v.xmin === XID) && !isCommitted(XID);
   const texts = {
-    ready: ['Send $80 to Jenny', 'Two accounts, one table page.', 'You have $100 and Jenny has $50: two rows in the accounts table, stored on the same table page. A copy of that page sits in RAM, and the table file on disk has its own copy. Press Send to move $80.'],
+    ready: ['Send $80 to Jenny', 'Two accounts, one table page.', 'You have $200 and Jenny has $50: two rows in the accounts table, stored on the same table page. A copy of that page sits in RAM, and the table file on disk has its own copy. Press Send to move $80.'],
     debited: ['Credit Jenny', diskHasHalf ? 'Half a transfer is now on disk.' : flushedSome ? 'The debit’s WAL record is on disk.' : 'Your $80 is taken, in RAM only.',
-      'The UPDATE wrote a WAL record into the WAL buffer and a new $20 version of your row into the page in RAM. The old $100 version stays, so everyone else still reads $100 (MVCC).' +
-      (diskHasHalf ? ' The table file on disk now holds half a transfer: you at $20, Jenny at $50. Try crashing now.' : flushedSome ? ' The WAL record is on disk now, but there’s no COMMIT.' : ' Nothing is on disk yet.')],
+      'The UPDATE wrote a WAL record into the WAL buffer and a new $120 version of your row into the page in RAM. The old $200 version stays, so everyone else still reads $200 (MVCC).' +
+      (diskHasHalf ? ' The table file on disk now holds half a transfer: you at $120, Jenny at $50. Try crashing now.' : flushedSome ? ' The WAL record is on disk now, but there’s no COMMIT.' : ' Nothing is on disk yet.')],
     credited: ['COMMIT', 'Jenny’s $80 is added. Still uncommitted.',
-      'Both UPDATEs and the transfer INSERT are in the WAL. A new query still sees $100 and $50.' +
+      'Both UPDATEs and the transfer INSERT are in the WAL. A new query still sees $200 and $50.' +
       (diskHasHalf ? ' The table file on disk holds uncommitted versions. They won’t count without a COMMIT.' : '')],
     'commit-ram': ['Flush COMMIT to disk', 'COMMIT is in RAM.', 'The COMMIT record is in the WAL buffer, but PostgreSQL won’t answer “sent” until it’s on disk. Crash now and the transfer never happened, and your browser never heard “sent”, so no promise was broken.'],
     done: ['Write table page (checkpoint)', 'COMMIT reached disk. Sent!', 'The flush wrote the WAL buffer, COMMIT included, to disk. Only then did the app reply “sent”. The table file on disk may still show the old balances. That’s fine: the WAL on disk has everything needed to redo the transfer.'],
@@ -212,10 +212,10 @@ function view() {
     restart3: ['Check for COMMIT', 'Step 2: replay the WAL.', state.replayed.length ? 'Redid ' + state.replayed.map(r => r.desc).join(' and ') + ' from the WAL file. The page is back to how it was before the crash. Now: which transactions actually committed?' : 'Nothing to redo: the table file was already up to date with the WAL on disk. Now: which transactions actually committed?'],
     recovered: ['Finished', isCommitted(XID) ? 'Recovered: the whole transfer survived.' : 'Recovered: no transfer.',
       isCommitted(XID)
-        ? 'Transaction 701 has a COMMIT record on disk, so both halves count: you $20, Jenny $130.'
+        ? 'Transaction 701 has a COMMIT record on disk, so both halves count: you $120, Jenny $130.'
         : (state.before?.diskHadUncommitted
-            ? 'The table file held transaction 701’s versions, written before the crash, but 701 has no COMMIT record. So recovery treats 701 as aborted and those versions are ignored. Half a transfer was on disk, and no one will ever see it: you $100, Jenny $50.'
-            : 'Transaction 701 has no COMMIT on disk, so it counts as aborted. Neither half happened: you $100, Jenny $50.')],
+            ? 'The table file held transaction 701’s versions, written before the crash, but 701 has no COMMIT record. So recovery treats 701 as aborted and those versions are ignored. Half a transfer was on disk, and no one will ever see it: you $200, Jenny $50.'
+            : 'Transaction 701 has no COMMIT on disk, so it counts as aborted. Neither half happened: you $200, Jenny $50.')],
   };
   return texts[p];
 }

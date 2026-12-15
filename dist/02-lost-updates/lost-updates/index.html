@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Double dipping · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip<img src="/favicon.svg" alt="" width="26" height="26"></a>
+<details class="lessons-mobile"><summary aria-label="Navigation menu"><span class="menu-icon" aria-hidden="true">☰</span></summary>
+<div class="mobile-menu"><a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing</span><ol class="lessons"><li><a href="/01-all-or-nothing/"><span class="n">1.1</span>One statement, two rows</a></li><li><a href="/01-all-or-nothing/transfers/"><span class="n">1.2</span>Wrap it up</a></li><li><a href="/01-all-or-nothing/errors/"><span class="n">1.3</span>Know when to pull out</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Isolation and concurrency</span><ol class="lessons"><li><a href="/02-lost-updates/"><span class="n">2.1</span>Who&#x27;s watching?</a></li><li class="on"><a href="/02-lost-updates/lost-updates/"><span class="n">2.2</span>Double dipping</a></li><li><a href="/02-lost-updates/daily-limit/"><span class="n">2.3</span>Playing with limits</a></li><li><a href="/02-lost-updates/repeatable-read/"><span class="n">2.4</span>A repeat performance</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Recovery</span><ol class="lessons"><li><a href="/03-wal/"><span class="n">3.1</span>Write it down first</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Row versions</span><ol class="lessons"><li><a href="/04-mvcc/"><span class="n">4.1</span>Seeing double</a></li></ol></li></ol><a class="nav-link" href="/transfer/">Transfer simulation</a></div></details>
+</nav></header>
+<div class="wrap"><aside aria-label="Lessons">
+<a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing</span><ol class="lessons"><li><a href="/01-all-or-nothing/"><span class="n">1.1</span>One statement, two rows</a></li><li><a href="/01-all-or-nothing/transfers/"><span class="n">1.2</span>Wrap it up</a></li><li><a href="/01-all-or-nothing/errors/"><span class="n">1.3</span>Know when to pull out</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Isolation and concurrency</span><ol class="lessons"><li><a href="/02-lost-updates/"><span class="n">2.1</span>Who&#x27;s watching?</a></li><li class="on"><a href="/02-lost-updates/lost-updates/"><span class="n">2.2</span>Double dipping</a></li><li><a href="/02-lost-updates/daily-limit/"><span class="n">2.3</span>Playing with limits</a></li><li><a href="/02-lost-updates/repeatable-read/"><span class="n">2.4</span>A repeat performance</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Recovery</span><ol class="lessons"><li><a href="/03-wal/"><span class="n">3.1</span>Write it down first</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Row versions</span><ol class="lessons"><li><a href="/04-mvcc/"><span class="n">4.1</span>Seeing double</a></li></ol></li></ol>
+<a class="nav-link" href="/transfer/">Transfer simulation</a>
+</aside>
+<main><p class="kicker">Isolation and concurrency · Lesson 2.2</p><h1>Double dipping</h1><div class="intro"><p>Use sessions A and B. See <a href="/02-lost-updates/">Who's watching?</a> for connection instructions.</p></div><h2 class="part">Two ATMs, one balance</h2>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank for the ATM example</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
+<p class="note">The account has $200. Each ATM tries to withdraw $150: it reads the balance, calculates a new balance in application code, and stores it before writing it back. We'll use psql to act out what the application does.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A opens a transaction, reads, calculates</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">SELECT</span> balance - 150 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
+<span class="m">\echo ATM A will write :new_balance</span></pre><textarea hidden>BEGIN;
+SELECT balance - 150 AS new_balance FROM accounts WHERE id = 1 \gset
+\echo ATM A will write :new_balance</textarea></div>
+<pre class="out">→ ATM A will write 50</pre>
+<p class="note">Here psql plays the application: <code>\gset</code> stores the result in a variable, <code>\echo</code> displays it, and <code>:new_balance</code> uses it.</p></section>
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>ATM B opens a transaction, reads, calculates</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">SELECT</span> balance - 150 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
+<span class="m">\echo ATM B will write :new_balance</span></pre><textarea hidden>BEGIN;
+SELECT balance - 150 AS new_balance FROM accounts WHERE id = 1 \gset
+\echo ATM B will write :new_balance</textarea></div>
+<pre class="out">→ ATM B will write 50 (A hasn&#x27;t written anything yet)</pre></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A writes</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;   <span class="x">-- UPDATE 1</span>
+<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 150);</pre><textarea hidden>UPDATE accounts SET balance = :new_balance WHERE id = 1;   -- UPDATE 1
+INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-A-1&#x27;, 1, 150);</textarea></div>
+<div class="predict"><b>Predict</b><p>B now writes. Will it wait? Will it fail when A commits?</p></div></section>
+<section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>ATM B writes. Blocks: A holds the row lock.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance = :new_balance WHERE id = 1;</textarea></div>
+<p class="note">When A updated the row, PostgreSQL automatically took a <strong>row lock</strong> on account 1. Another transaction that wants to change that row <strong>must wait until A commits or rolls back</strong>.</p>
+<p class="note">A changed account 1, but A hasn't committed. A might still ROLLBACK, and then its change would disappear. So Postgres doesn't know yet which version of the row is real: the old 200, or A's 50.</p>
+<p class="note">If B could change the row now, it might build on a change that's about to vanish. Postgres won't allow that.</p>
+<p class="note">The lock blocks other <em>writes</em> to account 1 until A commits or rolls back.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>See it for yourself. Ask Postgres who is waiting on whom:</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_backend_pid() <span class="k">AS</span> my_pid;
+<span class="k">SELECT</span> pid, pg_blocking_pids(pid) <span class="k">AS</span> waiting_for, wait_event_type,
+      query
+<span class="k">FROM</span> pg_stat_activity
+<span class="k">WHERE</span> datname = current_database() <span class="k">AND</span> pid &lt;&gt; pg_backend_pid();</pre><textarea hidden>SELECT pg_backend_pid() AS my_pid;
+SELECT pid, pg_blocking_pids(pid) AS waiting_for, wait_event_type,
+      query
+FROM pg_stat_activity
+WHERE datname = current_database() AND pid &lt;&gt; pg_backend_pid();</textarea></div>
+<p class="note">In B's row, <code>waiting_for</code> shows A's process ID and <code>wait_event_type</code> is <code>Lock</code>.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A commits. B's <code>UPDATE</code> unblocks: UPDATE 1.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div></section>
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>ATM B files its receipt and commits too</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-B-1&#x27;</span>, 1, 150);
+<span class="k">COMMIT</span>;</pre><textarea hidden>INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-B-1&#x27;, 1, 150);
+COMMIT;</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What happened?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 50</span>
+<span class="k">SELECT</span> count(*), sum(amount) <span class="k">FROM</span> receipts;          <span class="x">-- 2 | 300</span></pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;           -- 50
+SELECT count(*), sum(amount) FROM receipts;          -- 2 | 300</textarea></div>
+<p class="note">The lock made B wait, but B then wrote the number it had calculated from the earlier balance, replacing A's update. This is a <em>lost update</em>. That balance was current when B read it, but became stale after A committed. The lock can't update B's earlier calculation. Read Committed doesn't protect a calculation made from an earlier read.</p></section>
+<h2 class="part">Update the current balance</h2>
+<p class="note">What were the ATMs doing? Each read the balance, calculated 50, and stored it in <code>new_balance</code> before writing it back. That's a common pattern in application code: read a value, calculate, then save the result. Here, though, both calculations used the same $200 balance. B's stored result didn't change when A withdrew money.</p>
+<p class="note">What if each ATM asks PostgreSQL to subtract $150 from the current balance, instead of writing a number calculated from an earlier read? Like the updates in the all-or-nothing lessons, this <code>UPDATE</code> is atomic. It also calculates the new balance within the statement, using the current balance rather than a value saved from an earlier read.</p>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A: subtract from the current balance</h3><div class="predict"><b>Predict</b><p>If both ATMs try this update, can they both withdraw $150 from the $200 account?</p></div>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 150
+<span class="k">WHERE</span> id = 1
+<span class="k">RETURNING</span> balance;                                   <span class="x">-- 50, UPDATE 1</span></pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance = balance - 150
+WHERE id = 1
+RETURNING balance;                                   -- 50, UPDATE 1</textarea></div></section>
+<section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>ATM B: same statement. Blocks on the row lock.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 150
+<span class="k">WHERE</span> id = 1
+<span class="k">RETURNING</span> balance;</pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance = balance - 150
+WHERE id = 1
+RETURNING balance;</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A files its receipt and commits. B unblocks and gets an error.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 150);
+<span class="k">COMMIT</span>;</pre><textarea hidden>INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-A-1&#x27;, 1, 150);
+COMMIT;</textarea></div>
+<pre class="out">B: ERROR:  new row for relation &quot;accounts&quot; violates check constraint &quot;accounts_balance_check&quot;
+DETAIL:  Failing row contains (1, You, -100).</pre>
+<p class="note">B's update tries to subtract $150 from the remaining $50. The balance constraint rejects the negative result, so B's transaction has failed.</p></section>
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Roll back. The app declines the withdrawal: no receipt, no cash.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;</pre><textarea hidden>ROLLBACK;</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Correct</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 50</span>
+<span class="k">SELECT</span> count(*), sum(amount) <span class="k">FROM</span> receipts;          <span class="x">-- 1 | 150</span></pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;           -- 50
+SELECT count(*), sum(amount) FROM receipts;          -- 1 | 150</textarea></div>
+<p class="note">After the wait, PostgreSQL applies B's update to the current $50 balance. The result would be negative, so the constraint rejects the update.</p></section>
+<h2 class="part">What to take away</h2><ul class="takeaways"><li>A saved calculation can become stale and overwrite another transaction's update.</li><li>Calculating from the current balance inside the <code>UPDATE</code> avoids that lost update here.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/02-lost-updates/">← Who&#x27;s watching?</a><a href="/02-lost-updates/daily-limit/">Playing with limits →</a></nav></main></div><script src="/trip.js"></script></body></html>

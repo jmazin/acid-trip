@@ -20,6 +20,9 @@ aside h4{margin:0 0 6px;font-size:12px;letter-spacing:.08em;text-transform:upper
 .lessons a:hover{background:#e3edf1}
 .lessons li.on a{background:#143346;color:white}
 .lessons .n{font:600 12px ui-monospace,Menlo,monospace;color:#5b7385;min-width:18px}
+.lessons .lesson-group-title{display:block;margin:16px 10px 3px;color:#526970;font-size:12px;font-weight:700}
+.lessons .lesson-group:first-child .lesson-group-title{margin-top:4px}
+.lessons .lesson-group .n{min-width:26px}
 .lessons li.on .n{color:#b8f1df}
 .lessons i{margin-left:auto;font-style:normal;font-size:10.5px;padding:0 6px;border-radius:999px}
 i.intro{background:#e1f5ed;color:#0d5e4f}

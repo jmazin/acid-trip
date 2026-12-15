@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the four lesson pages from the SQL files; run from any directory."""
+"""Generate grouped lesson pages from the SQL files; run from any directory."""
 import html
 import pathlib
 import re
@@ -9,6 +9,54 @@ TRIP = ROOT / "workshop" / "trip"
 OUT = ROOT / "dist"
 LESSONS = sorted((TRIP / "exercises").glob("[0-9][0-9]_*.sql"))
 LESSON_URL = {p.stem[:2]: "/" + p.stem.replace("_", "-") + "/" for p in LESSONS}
+
+# Keep the original entry URLs while splitting the first two exercises into
+# shorter, independently navigable lessons. Each tuple is (URL, title, parts).
+COURSE = [
+    ("All or nothing", "01", [
+        ("/01-all-or-nothing/", "One statement, two rows", (1,)),
+        ("/01-all-or-nothing/transfers/", "Wrap it up", (2, 3)),
+        ("/01-all-or-nothing/errors/", "Know when to pull out", (4, 5)),
+    ]),
+    ("Isolation and concurrency", "02", [
+        ("/02-lost-updates/", "Who's watching?", (1,)),
+        ("/02-lost-updates/lost-updates/", "Double dipping", (2, 3)),
+        ("/02-lost-updates/daily-limit/", "Playing with limits", (4,)),
+        ("/02-lost-updates/repeatable-read/", "A repeat performance", (5,)),
+    ]),
+    ("Recovery", "03", [("/03-wal/", "Write it down first", None)]),
+    ("Row versions", "04", [("/04-mvcc/", "Seeing double", None)]),
+]
+
+# The first two exercise files produce several lessons, each with its own recap.
+TAKEAWAYS = {
+    "/01-all-or-nothing/": [
+        "A single statement is atomic: all its changes happen together or none do.",
+    ],
+    "/01-all-or-nothing/transfers/": [
+        "By default, each statement runs in its own transaction.",
+        "`BEGIN` and `COMMIT` group the transfer's statements into one transaction.",
+    ],
+    "/01-all-or-nothing/errors/": [
+        "An error aborts the transaction; roll it back before continuing.",
+        "`UPDATE 0` isn't an error, so the application must check the result and decide whether to roll back.",
+    ],
+    "/02-lost-updates/": [
+        "Under Read Committed, a later `SELECT` can see changes committed after an earlier read, even in the same transaction.",
+    ],
+    "/02-lost-updates/lost-updates/": [
+        "A saved calculation can become stale and overwrite another transaction's update.",
+        "Calculating from the current balance inside the `UPDATE` avoids that lost update here.",
+    ],
+    "/02-lost-updates/daily-limit/": [
+        "Concurrent checks can both approve withdrawals that together exceed the daily limit.",
+        "Locking the same account row before each check makes the withdrawals take turns.",
+    ],
+    "/02-lost-updates/repeatable-read/": [
+        "Repeatable Read gives queries in a transaction a consistent snapshot while other transactions can commit changes.",
+        "A conflicting update may be rejected; the application must roll back and retry the transaction.",
+    ],
+}
 
 def link_target(href):
     if href.startswith(("http://", "https://", "#")) or (href.startswith("/") and not href.startswith("//")):
@@ -105,6 +153,7 @@ def highlight(code):
 
 HEADER = re.compile(r"^-- \[(A|B|Observer|Shell|SQL|psql)\](.*)$")
 PART = re.compile(r"^-- (Part .*?|What to take away)\s*-*$")
+SUBSECTION = re.compile(r"^-- Section · (.*?)\s*-*$")
 OUTPUT_HINT = re.compile(r"^(ERROR|DETAIL|HINT|INFO|B:|A:|→|e\.g\.|\(0,|lp |tuples:|waits |database |redo |invalid |checkpoint |status |Heap |Time:|[A-Z][a-z]+ *\| )")
 
 
@@ -233,15 +282,16 @@ def parse_exercise(path):
     body, cur, part_intro = [], None, None
     while i < len(lines):
         l = lines[i]
-        pm, hm = PART.match(l), HEADER.match(l)
-        if pm:
+        pm, sm, hm = PART.match(l), SUBSECTION.match(l), HEADER.match(l)
+        if pm or sm:
             if cur:
                 body.append(render_step(*cur))
                 cur = None
-            body.append('<h2 class="part">{}</h2>'.format(inline(pm.group(1))))
+            body.append('<h2 class="{}">{}</h2>'.format(
+                'part' if pm else 'part subsection', inline((pm or sm).group(1))))
             part_intro = []
             j = i + 1
-            while j < len(lines) and not (HEADER.match(lines[j]) or PART.match(lines[j])):
+            while j < len(lines) and not (HEADER.match(lines[j]) or PART.match(lines[j]) or SUBSECTION.match(lines[j])):
                 line = lines[j].strip()
                 if not line or line == '--':
                     if part_intro:
@@ -366,9 +416,15 @@ def render_markdown(text):
 
 
 def page(title, content, active=None):
-    nav = "".join('<li{}><a href="{}"><span class="n">{}</span>{}</a></li>'.format(
-        ' class="on"' if active == p.stem[:2] else "", LESSON_URL[p.stem[:2]],
-        p.stem[:2], html.escape(parse_exercise(p)["name"])) for p in LESSONS)
+    nav = "".join(
+        '<li class="lesson-group"><span class="lesson-group-title">{}</span>'
+        '<ol class="lessons">{}</ol></li>'.format(
+            html.escape(group), "".join(
+                '<li{}><a href="{}"><span class="n">{}.{}</span>{}</a></li>'.format(
+                    ' class="on"' if active == url else "", url, group_num, index,
+                    html.escape(name))
+                for index, (url, name, _) in enumerate(items, 1)))
+        for group_num, (group, _, items) in enumerate(COURSE, 1))
     return """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title} · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
@@ -388,25 +444,60 @@ def main():
     if len(LESSONS) != 4:
         raise SystemExit("Expected exactly four exercise SQL files")
     OUT.mkdir(parents=True, exist_ok=True)
-    for path in LESSONS:
-        ex = parse_exercise(path)
-        num = path.stem[:2]
-        content = ('<p class="kicker">Lesson {}</p><h1>{}</h1><div class="intro">{}</div>'
-                   '{}').format(num, html.escape(ex["name"]), render_intro(ex["intro"]),
-                                ex["body"])
-        target = OUT / path.stem.replace("_", "-")
+    parsed = {p.stem[:2]: parse_exercise(p) for p in LESSONS}
+    flat = [(group, source, group_num, lesson_num, item)
+            for group_num, (group, source, items) in enumerate(COURSE, 1)
+            for lesson_num, item in enumerate(items, 1)]
+    for index, (group, source, group_num, lesson_num, (url, title, parts)) in enumerate(flat):
+        ex = parsed[source]
+        if parts is None:
+            body = ex["body"]
+            intro = render_intro(ex["intro"])
+        else:
+            chunks = re.split(r'(?=<h2 class="part">)', ex["body"])
+            numbered = {}
+            for chunk in chunks[1:]:
+                match = re.match(r'<h2 class="part">Part (\d+) · (.*?)</h2>', chunk)
+                if match:
+                    # The page title and the section heading need not repeat.
+                    heading = '' if len(parts) == 1 else '<h2 class="part">{}</h2>'.format(match.group(2))
+                    numbered[int(match.group(1))] = heading + chunk[match.end():]
+            body = (chunks[0] if parts[0] == 1 else '') + ''.join(numbered[n] for n in parts)
+            intro = render_intro(ex["intro"]) if parts[0] == 1 else ''
+            if source == '02' and parts[0] != 1:
+                intro = ('<p>Use sessions A and B. See '
+                         '<a href="/02-lost-updates/">Who\'s watching?</a> '
+                         'for connection instructions.</p>')
+        content = ('<p class="kicker">{} · Lesson {}.{}</p><h1>{}</h1>'
+                   '<div class="intro">{}</div>{}').format(
+                       html.escape(group), group_num, lesson_num, html.escape(title), intro, body)
+        if url in TAKEAWAYS:
+            content += '<h2 class="part">What to take away</h2><ul class="takeaways">{}</ul>'.format(
+                ''.join('<li>{}</li>'.format(inline(item)) for item in TAKEAWAYS[url]))
+        prev = flat[index - 1][4] if index else None
+        nxt = flat[index + 1][4] if index + 1 < len(flat) else None
+        content += '<nav class="pn" aria-label="Lesson navigation">{}{}</nav>'.format(
+            '<a href="{}">← {}</a>'.format(prev[0], html.escape(prev[1])) if prev else '<span></span>',
+            '<a href="{}">{} →</a>'.format(nxt[0], html.escape(nxt[1])) if nxt else '')
+        target = OUT / url.strip('/')
         target.mkdir(parents=True, exist_ok=True)
-        (target / "index.html").write_text(page(ex["name"], content, num), encoding="utf-8")
+        (target / "index.html").write_text(page(title, content, url), encoding="utf-8")
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     overview = render_markdown(readme)
     overview = overview.replace('<h1>ACID Trip</h1>', '<h1 class="home-title">ACID Trip<img src="/favicon.svg" alt="" width="40" height="40"></h1>', 1)
+    course_index = '<section class="course-index"><h2>Lessons</h2>{}</section>'.format(''.join(
+        '<h3>{}</h3><ul>{}</ul>'.format(html.escape(group), ''.join(
+            '<li><a href="{}">{}.{} {}</a></li>'.format(url, group_num, lesson_num, html.escape(name))
+            for lesson_num, (url, name, _) in enumerate(items, 1)))
+        for group_num, (group, _, items) in enumerate(COURSE, 1)))
+    overview = overview.replace('<h2>Get the project</h2>', course_index + '<h2>Get the project</h2>', 1)
     (OUT / "index.html").write_text(page("Lessons", overview), encoding="utf-8")
     docker_docs = OUT / 'docker'
     docker_docs.mkdir(exist_ok=True)
     (docker_docs / 'index.html').write_text(
         page('The Docker command', render_markdown((ROOT / 'docs' / 'docker.md').read_text(encoding='utf-8'))),
         encoding='utf-8')
-    print("Built {} lessons in {}".format(len(LESSONS), OUT))
+    print("Built {} lessons in {}".format(len(flat), OUT))
 
 if __name__ == "__main__":
     main()

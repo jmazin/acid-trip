@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wrap it up · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip<img src="/favicon.svg" alt="" width="26" height="26"></a>
+<details class="lessons-mobile"><summary aria-label="Navigation menu"><span class="menu-icon" aria-hidden="true">☰</span></summary>
+<div class="mobile-menu"><a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing</span><ol class="lessons"><li><a href="/01-all-or-nothing/"><span class="n">1.1</span>One statement, two rows</a></li><li class="on"><a href="/01-all-or-nothing/transfers/"><span class="n">1.2</span>Wrap it up</a></li><li><a href="/01-all-or-nothing/errors/"><span class="n">1.3</span>Know when to pull out</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Isolation and concurrency</span><ol class="lessons"><li><a href="/02-lost-updates/"><span class="n">2.1</span>Who&#x27;s watching?</a></li><li><a href="/02-lost-updates/lost-updates/"><span class="n">2.2</span>Double dipping</a></li><li><a href="/02-lost-updates/daily-limit/"><span class="n">2.3</span>Playing with limits</a></li><li><a href="/02-lost-updates/repeatable-read/"><span class="n">2.4</span>A repeat performance</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Recovery</span><ol class="lessons"><li><a href="/03-wal/"><span class="n">3.1</span>Write it down first</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Row versions</span><ol class="lessons"><li><a href="/04-mvcc/"><span class="n">4.1</span>Seeing double</a></li></ol></li></ol><a class="nav-link" href="/transfer/">Transfer simulation</a></div></details>
+</nav></header>
+<div class="wrap"><aside aria-label="Lessons">
+<a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing</span><ol class="lessons"><li><a href="/01-all-or-nothing/"><span class="n">1.1</span>One statement, two rows</a></li><li class="on"><a href="/01-all-or-nothing/transfers/"><span class="n">1.2</span>Wrap it up</a></li><li><a href="/01-all-or-nothing/errors/"><span class="n">1.3</span>Know when to pull out</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Isolation and concurrency</span><ol class="lessons"><li><a href="/02-lost-updates/"><span class="n">2.1</span>Who&#x27;s watching?</a></li><li><a href="/02-lost-updates/lost-updates/"><span class="n">2.2</span>Double dipping</a></li><li><a href="/02-lost-updates/daily-limit/"><span class="n">2.3</span>Playing with limits</a></li><li><a href="/02-lost-updates/repeatable-read/"><span class="n">2.4</span>A repeat performance</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Recovery</span><ol class="lessons"><li><a href="/03-wal/"><span class="n">3.1</span>Write it down first</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Row versions</span><ol class="lessons"><li><a href="/04-mvcc/"><span class="n">4.1</span>Seeing double</a></li></ol></li></ol>
+<a class="nav-link" href="/transfer/">Transfer simulation</a>
+</aside>
+<main><p class="kicker">All or nothing · Lesson 1.2</p><h1>Wrap it up</h1><div class="intro"></div><h2 class="part">A transfer split in two</h2>
+<p class="note">Let's try to send Jenny $250. We'll need two statements: one withdraws the money from your account, and the other deposits it into hers. You don't have enough to cover the withdrawal, but we'll still run the deposit to see what happens if the app doesn't stop when the first statement fails.</p>
+<section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
+<div class="predict"><b>Predict</b><p>The withdrawal will fail. What happens if we still run the deposit?</p></div></section>
+<section class="step t-sql"><h3>Try the transfer and look at the balances</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 250 <span class="k">WHERE</span> id = 1;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance + 250 <span class="k">WHERE</span> id = 2;
+<span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>UPDATE accounts SET balance = balance - 250 WHERE id = 1;
+UPDATE accounts SET balance = balance + 250 WHERE id = 2;
+SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
+<pre class="out">ERROR:  new row for relation &quot;accounts&quot; violates check constraint &quot;accounts_balance_check&quot;
+DETAIL:  Failing row contains (1, You, -50).
+UPDATE 1
+ id | owner | balance
+----+-------+---------
+  1 | You   |     200  ← withdrawal failed
+  2 | Jenny |     300  ← deposit succeeded</pre>
+<p class="note">The constraint rejects the withdrawal because your balance would be -50. The failed withdrawal didn't stop the next statement. Each ran in its own transaction, so Jenny received $250 even though it never left your account.</p></section>
+<h2 class="part">Group the transfer</h2>
+<p class="note">We can group both transfer statements in one transaction. <a href="https://www.postgresql.org/docs/17/sql-begin.html"><code>BEGIN</code></a> starts it; <a href="https://www.postgresql.org/docs/17/sql-commit.html"><code>COMMIT</code></a> saves its changes together. <a href="https://www.postgresql.org/docs/17/sql-rollback.html"><code>ROLLBACK</code></a> cancels them instead.</p>
+<section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
+<section class="step t-sql"><h3>Start a transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;</pre><textarea hidden>BEGIN;</textarea></div>
+<p class="note">Your prompt changes to <code>Workshop*=#</code>. The <code>*</code> means a transaction is open.</p></section>
+<section class="step t-sql"><h3>Withdraw $80 and deposit it into Jenny's account</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80 <span class="k">WHERE</span> id = 1;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance + 80 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+UPDATE accounts SET balance = balance + 80 WHERE id = 2;</textarea></div></section>
+<section class="step t-sql"><h3>Look at the balances in this connection</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance
+----+-------+---------
+  1 | You   |     120
+  2 | Jenny |     130</pre>
+<p class="note">This connection sees the changes, but we haven't committed them yet. Leave this transaction open and open another terminal window or tab in the project directory. Run the command for your system in the new terminal to connect.</p></section>
+<div class="platform-group"><div class="platform-switch" role="group" aria-label="Choose your operating system" hidden><span>Operating system</span><button type="button" data-select-platform="macos" aria-pressed="false">macOS</button><button type="button" data-select-platform="windows" aria-pressed="false">Windows</button></div><section class="step t-shell" data-platform="macos"><div class="who"><span class="term">Shell</span></div><h3>macOS</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">workshop/trip/psql.sh</pre><textarea hidden>workshop/trip/psql.sh</textarea></div></section>
+<section class="step t-shell" data-platform="windows"><div class="who"><span class="term">Shell</span></div><h3>Windows PowerShell</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">./workshop/trip/psql.cmd</pre><textarea hidden>./workshop/trip/psql.cmd</textarea></div></section></div>
+<section class="step t-sql"><h3>Look from the second connection</h3><div class="predict"><b>Predict</b><p>What balances will the second connection see?</p></div>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance
+----+-------+---------
+  1 | You   |     200
+  2 | Jenny |      50</pre>
+<p class="note">The second connection sees the original balances because the transfer hasn't been committed. PostgreSQL uses <strong>multiversion concurrency control (MVCC)</strong> to manage which versions of data each transaction can see. We'll explore it further in <a href="/04-mvcc/">the MVCC lesson</a>.</p></section>
+<section class="step t-sql"><h3>Return to the first connection and commit the transfer</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
+<p class="note">The prompt returns to <code>Workshop=#</code> when the transaction ends.</p>
+<p class="note">Both statements succeeded, so <code>COMMIT</code> saved their changes together.</p></section>
+<section class="step t-sql"><h3>Look again from the second connection</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance
+----+-------+---------
+  1 | You   |     120
+  2 | Jenny |     130</pre>
+<p class="note">Now the second connection sees the committed transfer. Continue in the first connection for the rest of this lesson.</p></section>
+<h2 class="part">What to take away</h2><ul class="takeaways"><li>By default, each statement runs in its own transaction.</li><li><code>BEGIN</code> and <code>COMMIT</code> group the transfer's statements into one transaction.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/01-all-or-nothing/">← One statement, two rows</a><a href="/01-all-or-nothing/errors/">Know when to pull out →</a></nav></main></div><script src="/trip.js"></script></body></html>
