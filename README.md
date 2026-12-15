@@ -67,7 +67,7 @@ To see the practice tables, type this at the prompt and press Enter:
 \dt
 ```
 
-This is a psql command that lists the tables in the current database. You should see three tables for a small pretend bank: `accounts` holds account balances, `transfers` records money sent between accounts, and `receipts` records successful ATM withdrawals. For simplicity, this workshop stores amounts as whole dollars, so `100` means $100. In a real application, money is often stored as integer cents or an exact decimal type to avoid floating-point rounding errors.
+This is a psql command that lists the tables in the current database. You should see three tables for a small pretend bank: `accounts` holds account balances, `transfers` records money sent between accounts, and `receipts` records successful ATM withdrawals. For simplicity, this workshop stores amounts as whole dollars. In a real application, money is often stored as integer cents or an exact decimal type to avoid floating-point rounding errors.
 
 In the lessons, you'll run SQL commands against these tables to explore how PostgreSQL handles transactions, concurrent changes, and recovery. The first lesson begins with a transfer between your account and Jenny's. The lessons reset the practice data as needed.
 
