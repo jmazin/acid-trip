@@ -39,26 +39,26 @@
 -- changes that another transaction committed in between.
 
 -- First, let's see a later `SELECT` find a change committed by another
--- connection. B will stay in the same transaction for both reads.
+-- connection. A will stay in the same transaction for both reads.
 
 -- [A] Reset the bank
 \i workshop/trip/reset.sql
 
--- [B] Start a transaction and read the balance
+-- [A] Start a transaction and read the balance
 BEGIN;
 SELECT balance_cents FROM accounts WHERE id = 1;
 --  balance_cents
 -- ---------------
 --          10000
 
--- [A] Withdraw $80
--- A is not in an explicit transaction, so this statement commits on its own.
+-- [B] Withdraw $80
+-- B is not in an explicit transaction, so this statement commits on its own.
 
 UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
 
--- PREDICT: B is still in the same transaction. What balance will it read now?
+-- PREDICT: A is still in the same transaction. What balance will it read now?
 
--- [B] Read the balance again, then end the transaction
+-- [A] Read the balance again, then end the transaction
 SELECT balance_cents FROM accounts WHERE id = 1;
 --  balance_cents
 -- ---------------
@@ -66,8 +66,8 @@ SELECT balance_cents FROM accounts WHERE id = 1;
 
 COMMIT;
 
--- B's second `SELECT` sees A's committed change, even though B's transaction
--- began before A made it. Now let's see why this doesn't necessarily prevent
+-- A's second `SELECT` sees B's committed change, even though A's transaction
+-- began before B made it. Now let's see why this doesn't necessarily prevent
 -- lost updates.
 
 -- Part 2 · Two ATMs, one balance --------------------------------------------
