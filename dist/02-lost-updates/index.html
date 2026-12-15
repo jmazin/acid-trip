@@ -28,11 +28,12 @@ SELECT balance FROM accounts WHERE id = 1;</textarea></div>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Withdraw $80</h3><p class="note">B is not in an explicit transaction, so this statement commits on its own.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance = balance - 80 WHERE id = 1;</textarea></div>
 <div class="predict"><b>Predict</b><p>A is still in the same transaction. What balance will it read now?</p></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Read the balance again, then end the transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;</textarea></div>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Read the balance again, then end the transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;
+<span class="k">COMMIT</span>;</pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;
+COMMIT;</textarea></div>
 <pre class="out"> balance
 ---------
      20</pre>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
 <p class="note">A's second <code>SELECT</code> sees B's committed change, even though A's transaction began before B made it. Now let's see why this doesn't necessarily prevent lost updates.</p></section>
 <h2 class="part">Part 2 · Two ATMs, one balance</h2>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank for the ATM example</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>

@@ -60,11 +60,10 @@ UPDATE accounts SET balance = balance - 80 WHERE id = 1;
 
 -- [A] Read the balance again, then end the transaction
 SELECT balance FROM accounts WHERE id = 1;
+COMMIT;
 --  balance
 -- ---------
 --      20
-
-COMMIT;
 
 -- A's second `SELECT` sees B's committed change, even though A's transaction
 -- began before B made it. Now let's see why this doesn't necessarily prevent
