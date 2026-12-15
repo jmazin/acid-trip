@@ -43,7 +43,8 @@ UPDATE accounts SET balance_cents = balance_cents - 6000;
 -- ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_cents_check"
 -- DETAIL:  Failing row contains (2, Jenny, -1000).
 
--- The `DETAIL` line shows why the update failed: Jenny's new balance would
+-- There is no `WHERE` clause, so this statement attempts to charge every
+-- account. The `DETAIL` line shows why it failed: Jenny's new balance would
 -- be -1000, which breaks the rule against negative balances.
 
 -- [SQL] Look
@@ -53,8 +54,8 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 --   1 | You   |         10000  ← your $60 never came out
 --   2 | Jenny |          5000
 
--- Your balance is unchanged too. Every statement is all-or-nothing:
--- **one statement is one transaction.**
+-- Your balance is unchanged too. By default, PostgreSQL runs **each statement
+-- as its own transaction**. That's why the fee was all-or-nothing.
 
 
 -- Part 2 · A transfer is two statements --------------------------------------
@@ -83,33 +84,52 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 -- the second statement ran. We need a way to group them.
 
 
--- Part 3 · BEGIN: group statements, and change your mind ---------------------
+-- Part 3 · BEGIN, COMMIT, and ROLLBACK: group statements and choose what happens ---------------------
 
--- `BEGIN` starts a transaction, grouping the statements that follow.
--- `ROLLBACK` cancels the changes made in that transaction.
--- `COMMIT` saves those changes together. Let's try each one.
+-- `BEGIN` starts a transaction so the statements that follow are grouped
+-- together. `ROLLBACK` cancels their changes; `COMMIT` saves them together.
+-- Let's try each one.
 
--- [SQL] Reset, and start a transaction
+-- [psql] Reset the bank
 \i workshop/trip/reset.sql
+
+-- [SQL] Start a transaction
 BEGIN;
 -- Your prompt changes: =*#  (the * means "inside a transaction")
 
 -- [SQL] Withdraw $80, and look
 UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
-SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
+SELECT id, owner, balance_cents FROM accounts ORDER BY id;
+--  id | owner | balance_cents
+-- ----+-------+---------------
+--   1 | You   |          2000
+--   2 | Jenny |          5000
 
 -- PREDICT: we change our mind and ROLLBACK. What's the balance?
 
 -- [SQL] Change your mind
 ROLLBACK;
-SELECT balance_cents FROM accounts WHERE id = 1;           -- 10000
--- Everything since BEGIN is undone.
+-- Your prompt changes back to `Workshop=#`: the transaction has ended.
+
+-- [SQL] Check the balances
+SELECT id, owner, balance_cents FROM accounts ORDER BY id;
+--  id | owner | balance_cents
+-- ----+-------+---------------
+--   1 | You   |         10000
+--   2 | Jenny |          5000
+
+-- Everything since `BEGIN` is undone.
 
 -- [SQL] Same again, but this time make it stick
 BEGIN;
 UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
 COMMIT;
-SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
+SELECT id, owner, balance_cents FROM accounts ORDER BY id;
+--  id | owner | balance_cents
+-- ----+-------+---------------
+--   1 | You   |          2000
+--   2 | Jenny |          5000
+
 -- **BEGIN opens the group. COMMIT keeps everything in it. ROLLBACK throws
 -- everything in it away.**
 
@@ -120,8 +140,10 @@ SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
 -- we'll put both updates inside a transaction, then commit it. Watch what
 -- PostgreSQL reports for each update.
 
--- [SQL] Reset, then the same typo, inside BEGIN … COMMIT
+-- [psql] Reset the bank
 \i workshop/trip/reset.sql
+
+-- [SQL] Try the same typo inside a transaction
 BEGIN;
 UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
 -- `UPDATE 1`
@@ -146,8 +168,10 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 
 -- Part 5 · You are the app ---------------------------------------------------
 
--- [SQL] Reset, and the same typo again
+-- [psql] Reset the bank
 \i workshop/trip/reset.sql
+
+-- [SQL] Try the same typo again
 BEGIN;
 UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
 -- `UPDATE 1`
@@ -183,8 +207,9 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 
 -- The second connection still sees the original balance because the withdrawal
 -- hasn't been committed. The first connection can see its own change; other
--- connections cannot see it yet. We'll explore how PostgreSQL does this in
--- lesson 4, MVCC.
+-- connections cannot see it yet. PostgreSQL uses **multiversion concurrency
+-- control (MVCC)** to manage which versions of data each transaction can see.
+-- We'll explore MVCC further in lesson 4.
 
 -- [SQL] Return to the first connection and roll back
 ROLLBACK;
@@ -224,12 +249,6 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 -- The throw is you noticing UPDATE 0. The catch is you typing ROLLBACK.
 -- A real database error (like the CHECK in Part 1) lands in the same catch.
 
--- Why use `pool.connect()`? It gives us one database connection for the whole
--- transfer. If we used `pool.query()` for each statement, the pool could
--- choose a different connection each time. A transaction belongs to one
--- connection, so the updates might run outside the transaction we started.
--- They could be saved separately, without an error warning us.
-
 -- And if the process crashes between the two UPDATEs? The connection drops,
 -- and Postgres rolls back everything that wasn't committed. (Exercise 3
 -- shows how.)
@@ -250,7 +269,8 @@ INSERT INTO transfers (request_id, from_id, to_id, amount_cents)
   VALUES ('TR-1', 1, 99, 8000);
 -- ERROR:  insert or update on table "transfers" violates foreign key constraint "transfers_to_id_fkey"
 -- DETAIL:  Key (to_id)=(99) is not present in table "accounts".
--- Your prompt changes: =!#  (the ! means "this transaction has failed")
+
+-- Your prompt changes to `Workshop=!#`: the `!` means the transaction has failed.
 
 -- [SQL] Try to keep going
 SELECT id, owner, balance_cents FROM accounts ORDER BY id;
@@ -276,14 +296,15 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 -- [SQL] Same three statements, right account
 BEGIN;
 UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
--- `UPDATE 1`
 UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 2;
--- `UPDATE 1`
 INSERT INTO transfers (request_id, from_id, to_id, amount_cents)
   VALUES ('TR-1', 1, 2, 8000);
--- `INSERT 0 1`
 COMMIT;
--- `COMMIT`
+--   BEGIN
+--   UPDATE 1
+--   UPDATE 1
+--   INSERT 0 1
+--   COMMIT
 
 -- [SQL] Look
 SELECT id, owner, balance_cents FROM accounts ORDER BY id;
@@ -301,14 +322,15 @@ SELECT request_id, from_id, to_id, amount_cents FROM transfers ORDER BY created_
 
 -- What to take away ------------------------------------------------------------
 --
---   * Every statement is already all-or-nothing.
---   * BEGIN … COMMIT stretches that to as many statements as you need.
---     ROLLBACK throws them all away.
---   * A transaction rolls back on an ERROR, not on a surprising result.
---     UPDATE 0 isn't an error: your code has to check, or a constraint has
---     to turn the mistake into one.
---   * Once a statement fails, the transaction is dead. COMMIT becomes
---     ROLLBACK.
+-- * Every statement is already all-or-nothing.
+-- * `BEGIN` … `COMMIT` groups as many statements as you need. `ROLLBACK`
+--   discards their changes instead.
+-- * An `ERROR` aborts a transaction, but a surprising result doesn't.
+--   UPDATE 0 isn't an error: your code has to check, or a constraint has
+--   to turn the mistake into one.
+-- * Once a statement fails, the transaction is aborted. If you try to
+--   `COMMIT`, PostgreSQL rolls it back instead.
 --
--- Next: two ATMs withdraw from the same account at the same time. Exercise 2
--- shows that a transaction alone doesn't stop that from going wrong.
+-- Next: two ATMs withdraw from the same account at the same time.
+-- [Exercise 2](/trip/02-lost-updates/) shows that a transaction alone doesn't
+-- stop that from going wrong.

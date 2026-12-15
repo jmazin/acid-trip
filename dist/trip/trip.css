@@ -120,6 +120,7 @@ pre.code .x{color:#526b5e}
 pre.out{background:#fff;border:0;border-left:2px solid #c7d2d5;border-radius:0;padding:6px 12px;color:#485b62}
 .legend{color:#596c73;border-color:#d8e0e3}
 h2.part{font-size:21px;border-bottom:1px solid #d8e0e3;padding-bottom:10px;margin-top:48px}
+.takeaways{padding-left:1.2em}
 .step{background:transparent;border:0;border-bottom:1px solid #e5eaeb;border-radius:0;padding:18px 0 24px;margin:0}
 .step.t-a,.step.t-b,.step.t-observer,.step.t-shell,.step.t-sql,.step.t-psql{border-left:0}
 .who{margin-bottom:6px}

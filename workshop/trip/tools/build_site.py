@@ -118,6 +118,14 @@ def render_comments(group):
         body = " ".join(t.strip() for t in texts)[len("PREDICT:"):].strip()
         body = body[:1].upper() + body[1:]
         return '<div class="predict"><b>Predict</b><p>{}</p></div>'.format(inline(body))
+    if texts and texts[0].startswith("* "):
+        items = []
+        for text in texts:
+            if text.startswith("* "):
+                items.append(text[2:])
+            elif items:
+                items[-1] += " " + text.strip()
+        return '<ul class="takeaways">{}</ul>'.format(''.join('<li>{}</li>'.format(inline(item)) for item in items))
     if (any(OUTPUT_HINT.match(t.strip()) for t in texts)
             or any(t.startswith("  ") for t in texts)
             or any(re.match(r'^-+\+-+', t.strip()) for t in texts)):

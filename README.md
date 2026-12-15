@@ -1,8 +1,10 @@
 # ACID Trip
 
-Come take an ACID trip with me! Using PostgreSQL, we'll explore database transactions through hands-on exercises: keeping a transfer all-or-nothing, handling concurrent updates, recovering after a crash, and seeing how PostgreSQL keeps multiple versions of data.
+Come take an ACID trip with me! Using PostgreSQL, we'll explore **database transactions** through hands-on exercises: making sure a transfer happens completely or not at all, handling concurrent updates, recovering after a crash, and seeing how PostgreSQL keeps multiple versions of data.
 
-ACID describes four properties of transactions: **atomicity** means all changes in a transaction happen together or none do; **consistency**\* means a transaction preserves the application's rules for its data; **isolation** controls how concurrent transactions interact; and **durability** means committed changes survive a crash.
+A *transaction* is one or more database operations treated as a single unit.
+
+ACID describes four properties of transactions: [**atomicity**](https://www.postgresql.org/docs/17/tutorial-transactions.html) means all changes in a transaction happen together or none do; [**consistency**](https://www.postgresql.org/docs/17/ddl-constraints.html)\* means a transaction preserves the application's rules for its data; [**isolation**](https://www.postgresql.org/docs/17/transaction-iso.html) controls how concurrent transactions interact; and [**durability**](https://www.postgresql.org/docs/17/wal-intro.html) means committed changes survive a crash.
 
 ## Get the project
 

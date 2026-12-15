@@ -3,26 +3,22 @@
 <title>The write-ahead log and crash recovery · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip/trip.css"></head>
 <body><header><nav aria-label="Navigation"><a class="brand" href="/trip/">ACID Trip</a>
 <span><a href="/trip/">Lessons</a><a href="/transfer/">Transfer walkthrough</a></span></nav></header>
-<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li><a href="/trip/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/trip/02-lost-updates/"><span class="n">02</span>Lost updates: why BEGIN and COMMIT are not enough</a></li><li class="on"><a href="/trip/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/trip/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol></aside>
-<main><p class="kicker">Lesson 03</p><h1>The write-ahead log and crash recovery</h1><div class="intro"><p>See lesson 2 for how to open sessions A and B.</p>
-<p>If PostgreSQL crashes, which transactions survive? We'll compare a withdrawal that committed with one that was still in progress.</p>
-<p>The idea, in three sentences:</p>
-<pre class="out">  1. PostgreSQL writes changes to a log, the WAL (write-ahead log), before
-     writing the corresponding changes to the table&#x27;s data file.
-  2. With the default settings, COMMIT waits for the WAL records to be
-     flushed to storage. The table&#x27;s data file can be updated later.
-  3. After a crash, Postgres replays the WAL. Changes from transactions with
-     a COMMIT record are visible; unfinished transactions are not.</pre>
-<p>A flush means asking the operating system to make written data durable on storage, then waiting for confirmation. It's more than handing data to the operating system: data still sitting only in memory could be lost if the machine loses power.</p>
+<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li><a href="/trip/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/trip/02-lost-updates/"><span class="n">02</span>Lost updates: when BEGIN and COMMIT aren&#x27;t enough</a></li><li class="on"><a href="/trip/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/trip/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol></aside>
+<main><p class="kicker">Lesson 03</p><h1>The write-ahead log and crash recovery</h1><div class="intro"><p>If PostgreSQL crashes, which transactions survive? We'll compare a withdrawal that committed with one that was still in progress.</p>
+<p>PostgreSQL writes changes to a log, the WAL (write-ahead log), before writing the corresponding changes to the table's data file.</p>
+<p>With the default settings, <code>COMMIT</code> waits for the WAL records to be flushed to storage. The table's data file can be updated later.</p>
+<p>After a crash, PostgreSQL replays the WAL. Changes from transactions with a <code>COMMIT</code> record are visible; unfinished transactions are not.</p>
+<p>A flush asks the operating system to make data durable on storage and waits for confirmation. Until then, the data might still be in memory, where it could be lost if the machine loses power.</p>
 <p>Writing the WAL first lets PostgreSQL recover after a crash without waiting for every changed table page to be flushed at each commit.</p>
-<p>We'll use <code>docker kill</code> to stop PostgreSQL without a clean shutdown. This simulates a PostgreSQL process crash, not a power failure: the operating system and its file cache keep running. The psql sessions disconnect; use the commands in lesson 2 to reconnect after the container restarts.</p></div><section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Set up the shortcuts</h3><p class="note">Run these commands in A. They define shortcuts we'll use in the exercise.</p>
+<p>We'll use <code>docker kill</code> to stop the PostgreSQL container abruptly, then restart it to watch recovery. This simulates a PostgreSQL crash: Docker Desktop and your computer keep running, so it isn't a power failure. The operating system may still have file data cached in memory. The psql sessions disconnect when the container stops.</p>
+<p>See <a href="/trip/02-lost-updates/">lesson 2</a> for how to open sessions A and B, and reconnect after the container restarts.</p></div><section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Set up the shortcuts</h3><p class="note">Run these commands in A. They define shortcuts we'll use in the exercise.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set dirty &#x27;SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(&#x27;&#x27;accounts&#x27;&#x27;) AND relforknumber = 0;&#x27;</span>
 <span class="m">\set has100 &#x27;SELECT position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span>
 <span class="m">\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span></pre><textarea hidden>\set dirty &#x27;SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(&#x27;&#x27;accounts&#x27;&#x27;) AND relforknumber = 0;&#x27;
 \set has100 &#x27;SELECT position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;
 \set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</textarea></div>
 <p class="note">What <code>:dirty</code> shows: Postgres doesn't edit the table's data file directly. It loads the table in 8 KB pages into RAM (the "shared buffers") and changes rows there. A changed page awaiting writeback from shared buffers is called DIRTY. A checkpoint or background process can write it to the operating system.</p>
-<p class="note"><code>pg_buffercache</code> lists pages in PostgreSQL's shared buffers. <code>:dirty</code> narrows that down to the accounts table and prints one row:</p>
+<p class="note"><code>pg_buffercache</code> lists pages in PostgreSQL's shared buffers. <code>:dirty</code> narrows that down to the <code>accounts</code> table and prints one row:</p>
 <pre class="out">   page | isdirty
   ------+---------
       0 | f</pre>
@@ -42,51 +38,44 @@
   :has20     2000 = 0x07D0  →  d0 07 00 00 00 00 00 00</pre></section>
 <h2 class="part">Part 1 · Where does a committed withdrawal go?</h2>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
-<div class="predict"><b>Predict</b><p>Reset.sql just created the accounts table and inserted your $100. Can the bytes for your $100 be read from the table's data file yet?</p></div></section>
+<div class="predict"><b>Predict</b><p><code>reset.sql</code> just created the <code>accounts</code> table and inserted your $100. Can the bytes for your $100 be read from the table's data file yet?</p></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:has100</span></pre><textarea hidden>:has100</textarea></div>
 <pre class="out"> in_ram | in_data_file
 --------+--------------
  t      | f              ← usually</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:dirty</span>                                                     <span class="x">-- 0 | t</span></pre><textarea hidden>:dirty                                                     -- 0 | t</textarea></div>
-<p class="note">If <code>in_data_file</code> is false, the bytes aren't in the file as the operating system reads it yet. Background writes can make your result different.</p></section>
+<p class="note">If <code>:dirty</code> shows <code>t</code>, the page is already dirty because <code>reset.sql</code> inserted the starting balances. PostgreSQL changed the page in memory, but hasn't written it out yet.  If <code>in_data_file</code> is false, the bytes aren't in the file as the operating system reads it yet. Background writes can make your result different.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Force a checkpoint, then look again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">CHECKPOINT</span>;
 <span class="m">:has100</span>                                                    <span class="x">-- t | t</span>
 <span class="m">:dirty</span>                                                     <span class="x">-- 0 | f</span></pre><textarea hidden>CHECKPOINT;
 :has100                                                    -- t | t
 :dirty                                                     -- 0 | f</textarea></div>
-<p class="note">The page is no longer marked dirty, and the file read contains $100.  A CHECKPOINT writes changed pages to the data files and flushes them to storage. It also records a recovery starting point in the WAL: changes before that point are safely reflected in the data files. After a crash, recovery starts from that point instead of replaying the entire WAL. Older WAL files can be recycled once they are no longer needed for other purposes, such as replication or archiving. Postgres runs one automatically every 5 minutes by default (checkpoint_timeout), or sooner if a lot of WAL has piled up. CHECKPOINT; just forces one now.  We have a clean starting point: the data file says $100.</p></section>
+<p class="note">The page is no longer marked dirty, and the file read contains $100.  A <code>CHECKPOINT</code> writes changed pages to the data files and flushes them to storage. It also records a recovery starting point in the WAL: changes before that point are safely reflected in the data files. After a crash, recovery starts from that point instead of replaying the entire WAL. Older WAL files can be recycled once they are no longer needed for other purposes, such as replication or archiving. Postgres runs one automatically every 5 minutes by default (<code>checkpoint_timeout</code>), or sooner if a lot of WAL has piled up. <code>CHECKPOINT;</code> just forces one now.  We have a clean starting point: the data file says $100.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Remember where the WAL ends right now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_current_wal_insert_lsn() <span class="k">AS</span> start_lsn \gset
 <span class="m">\echo :start_lsn</span></pre><textarea hidden>SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 \echo :start_lsn</textarea></div>
-<pre class="out">→ something like 0/1A36D50
-
-That&#x27;s an LSN, a Log Sequence Number: a position in the WAL, counted in
-bytes from the very start of the log. Think of the WAL as one endless file
-that only ever grows. Every record has an LSN, and a later record always
-has a bigger one. The two halves are hex: 0/1A36D50 means byte 0x1A36D50,
-about 27 million bytes in.
-
-Two functions report LSNs we use here:
+<pre class="out">→ something like 0/1A36D50</pre>
+<p class="note">That's an LSN, a Log Sequence Number: a position in the WAL, counted in bytes from the very start of the log. Think of the WAL as one endless file that only ever grows. Every record has an LSN, and a later record has a bigger one. An LSN such as <code>0/1A36D50</code> represents one position in the WAL. We'll use it to find the records written by our transaction. For details on the format, see the <a href="https://www.postgresql.org/docs/17/datatype-pg-lsn.html" target="_blank" rel="noopener">PostgreSQL documentation</a>.</p>
+<pre class="out">Two functions report LSNs we use here:
   pg_current_wal_insert_lsn()  where the next WAL record will go (in RAM)
-  pg_current_wal_flush_lsn()   how far the WAL is safely on disk
-So &quot;is my COMMIT record on disk?&quot; just means: is its LSN at or before
-the flush LSN?</pre></section>
+  pg_current_wal_flush_lsn()   how far the WAL is safely on disk</pre>
+<p class="note">The flush LSN marks how far PostgreSQL has flushed the WAL. If a record ends at or before that position, the whole record has been flushed.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Withdraw $80, note the transaction's ID, and commit</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
 <span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000
-<span class="k">WHERE</span> id = 1 <span class="k">AND</span> balance_cents &gt;= 8000
+<span class="k">WHERE</span> id = 1
 <span class="k">RETURNING</span> balance_cents;                                   <span class="x">-- 2000</span>
 <span class="k">SELECT</span> pg_current_xact_id() <span class="k">AS</span> xid \gset
 <span class="m">\echo :xid</span></pre><textarea hidden>BEGIN;
 UPDATE accounts SET balance_cents = balance_cents - 8000
-WHERE id = 1 AND balance_cents &gt;= 8000
+WHERE id = 1
 RETURNING balance_cents;                                   -- 2000
 SELECT pg_current_xact_id() AS xid \gset
 \echo :xid</textarea></div>
 <pre class="out">→ a number, like 1790</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
-<p class="note">That number is this transaction's ID, its xid. Every transaction that changes data gets one, and every WAL record it writes is stamped with it. That's how recovery connects a change to its COMMIT record: they carry the same xid. Postgres also keeps a small record of every xid's outcome (in progress, committed or aborted), which pg_xact_status() reads in Part 3.</p>
-<div class="predict"><b>Predict</b><p>COMMIT has returned. Will the file read contain the $20 yet?</p></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What did this transaction write to the WAL, and is it on disk?</h3><p class="note">Every WAL record since start_lsn that's stamped with our xid. on_disk: does the record end at or before the flush LSN?</p>
+<p class="note">That number is this transaction's ID, its <em>xid</em>. Every transaction that changes data gets one, and every WAL record it writes is stamped with it. That's how recovery connects a change to its COMMIT record: they carry the same xid. Postgres also keeps a small record of every xid's outcome (in progress, committed or aborted), which <code>pg_xact_status()</code> reads in Part 3.</p>
+<div class="predict"><b>Predict</b><p><code>COMMIT</code> has returned. Will the file read contain the $20 yet?</p></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What did this transaction write to the WAL, and is it on disk?</h3><p class="note">This query finds WAL records written by our transaction since <code>start_lsn</code>. <code>on_disk</code> shows whether each record ends at or before the flush LSN: <code>t</code> means it has been flushed; <code>f</code> means it hasn't yet.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> start_lsn, xid, resource_manager <span class="k">AS</span> rmgr, record_type,
        end_lsn &lt;= pg_current_wal_flush_lsn() <span class="k">AS</span> on_disk
 <span class="k">FROM</span> pg_get_wal_records_info(<span class="m">:&#x27;start_lsn&#x27;</span>, pg_current_wal_insert_lsn())
@@ -97,36 +86,21 @@ WHERE xid = :&#x27;xid&#x27;::xid;</textarea></div>
 <pre class="out">  start_lsn  | xid  |    rmgr     | record_type | on_disk
  ------------+------+-------------+-------------+---------
   0/41D27C10 | 1790 | Heap        | HOT_UPDATE  | t
-  0/41D29D48 | 1790 | Transaction | COMMIT      | t
-
-Two separate records, same xid:
-  1. Heap | HOT_UPDATE   the change: your new $20 row version.
-  2. Transaction | COMMIT   the decision: &quot;transaction 1790 counts.&quot;
-The change is logged first, as it happens. The COMMIT record is logged
-last, when you type COMMIT. Both are on disk: COMMIT didn&#x27;t return until
-the COMMIT record was flushed.
-
-  rmgr         &quot;resource manager&quot;: which part of Postgres wrote the record
-               and knows how to replay it. Heap = the table data itself.
-               Transaction = commits and aborts. (Btree = indexes, …)
-  HOT_UPDATE   this is your UPDATE. Postgres has two kinds of update
-               record, and HOT is the cheaper one:
-                 HOT_UPDATE  the new row version fits on the same page and
-                             no indexed column changed. Only the table page
-                             is touched. (HOT = &quot;heap-only tuple&quot;.)
-                 UPDATE      an indexed column changed, or the page was
-                             full. The new version needs its own index
-                             entry, so you&#x27;d also see Btree | INSERT_LEAF.
-               Changing a balance does not touch an indexed column, so
-               this small example will usually show HOT_UPDATE.
-
-Remember this pair. In Part 3, one of them will be missing.</pre></section>
+  0/41D29D48 | 1790 | Transaction | COMMIT      | t</pre>
+<p class="note">These two records have the same transaction ID. <code>Heap | HOT_UPDATE</code> records the change to the row; <code>Transaction | COMMIT</code> records the commit. The change was logged first, and <code>COMMIT</code> returned after its record was flushed. In Part 3, one of these records will be missing.</p>
+<p class="note"><code>rmgr</code> means resource manager: the part of PostgreSQL responsible for the record. <code>HOT_UPDATE</code> is a type of update that can avoid updating indexes. This small example will usually produce one because the balance isn't indexed.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check the balance PostgreSQL shows</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance_cents
+----+-------+---------------
+  1 | You   |          2000
+  2 | Jenny |          5000</pre>
+<p class="note">The committed $20 balance is visible to queries. Now let's see whether its bytes can also be found in the shared buffer and in the data file.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Is the $20 in the table's data file?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:has20</span></pre><textarea hidden>:has20</textarea></div>
 <pre class="out"> in_ram | in_data_file
 --------+--------------
  t      | f              ← usually</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:dirty</span>                                                     <span class="x">-- 0 | t</span></pre><textarea hidden>:dirty                                                     -- 0 | t</textarea></div>
-<p class="note">If <code>in_data_file</code> is false, this file read doesn't find the $20 bytes yet. COMMIT waited for the WAL, not for this table page to be written.  This is the speed reason from the top of the file, happening for real: the fast append to the WAL before COMMIT returns, the slow page write later. (Sometimes the background writer writes the page early, and you'll see in_data_file = t and isdirty = f. Part 2 still works.)</p></section>
+<p class="note">The <code>SELECT</code> showed the $20 balance. If <code>in_ram</code> is true, <code>:has20</code> also found the $20 bytes in PostgreSQL's shared buffer. If <code>in_data_file</code> is false, this file read doesn't find them there yet. <code>COMMIT</code> waited for the WAL to be flushed, but it didn't have to wait for this table page to be written. PostgreSQL can write the page later, which helps keep commits fast.  Sometimes PostgreSQL writes the page before you check. You may see <code>in_data_file = t</code> and <code>isdirty = f</code>; Part 2 still works.</p></section>
 <h2 class="part">Part 2 · Crash right after COMMIT</h2>
 <div class="predict"><b>Predict</b><p>We crash PostgreSQL now. After the restart, which balance will a query see: the original $100 or the committed $20?</p></div>
 <section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash, restart, and read the log (wait a few seconds after start)</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill acid-trip
@@ -140,40 +114,35 @@ invalid record length at 0/…: expected at least 24, got 0
 redo done at 0/…
 checkpoint starting: end-of-recovery immediate wait
 checkpoint complete: wrote 42 buffers (0.3%); … lsn=0/…, redo lsn=0/…
-database system is ready to accept connections
-
-The `redo starts at` and `redo done at` lines show recovery replaying WAL
-records. The end-of-recovery checkpoint writes recovered pages before
-PostgreSQL accepts connections. Log messages and positions may vary.</pre></section>
+database system is ready to accept connections</pre>
+<p class="note">The <code>redo starts at</code> and <code>redo done at</code> lines show recovery replaying WAL records. The end-of-recovery checkpoint writes recovered pages before PostgreSQL accepts connections. Log messages and positions may vary.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reconnect as A, then set up the balance shortcut again</h3><p class="note">Use the command for A in lesson 2. The old psql session disconnected, so the shortcut needs to be defined again in this new session.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span></pre><textarea hidden>\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look for the $20 balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:has20</span></pre><textarea hidden>:has20</textarea></div>
 <pre class="out"> in_ram | in_data_file
 --------+--------------
- t      | t
-The $20 bytes can now be read from the data file. Recovery replayed any
-necessary WAL and ran a checkpoint before accepting connections.</pre></section>
+ t      | t</pre>
+<p class="note">The $20 bytes can now be read from the data file. Recovery replayed any necessary WAL and ran a checkpoint before accepting connections.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check the balances PostgreSQL shows now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 2000, Jenny 5000</span></pre><textarea hidden>SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 2000, Jenny 5000</textarea></div>
 <p class="note">The committed withdrawal survived the crash. Recovery found its WAL records and brought the data file up to date. The SELECT shows the current balances, even if the raw page also contains bytes from an older version.</p></section>
 <h2 class="part">Part 3 · Crash BEFORE COMMIT</h2>
 <p class="note">psql variables vanish when the server dies, so we save the numbers we need to files in /tmp, which survives a restart. \g FILE writes a query's result to a file, and \set NAME <code>cat FILE</code> reads it back.</p>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, and save where the WAL is now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span>
-<span class="k">SELECT</span> pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/trip_lsn</pre><textarea hidden>\i workshop/trip/reset.sql
-SELECT pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/trip_lsn</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Save where the WAL is now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/trip_lsn</pre><textarea hidden>SELECT pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/trip_lsn</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Start a withdrawal and save its transaction ID. Don't commit.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
 <span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000
-<span class="k">WHERE</span> id = 1 <span class="k">AND</span> balance_cents &gt;= 8000
+<span class="k">WHERE</span> id = 1
 <span class="k">RETURNING</span> balance_cents;                                   <span class="x">-- 2000</span>
 <span class="k">SELECT</span> pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 <span class="m">\! cat /tmp/trip_xid</span></pre><textarea hidden>BEGIN;
 UPDATE accounts SET balance_cents = balance_cents - 8000
-WHERE id = 1 AND balance_cents &gt;= 8000
+WHERE id = 1
 RETURNING balance_cents;                                   -- 2000
 SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 \! cat /tmp/trip_xid</textarea></div>
 <pre class="out">→ a number, like 1813: this transaction&#x27;s xid, as in Part 1.</pre></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Meanwhile Jenny is paid $10, committed</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 1000 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 1000 WHERE id = 2;</textarea></div>
-<p class="note">There's only one WAL for the whole server. B's COMMIT flushed it to disk, and that took A's UPDATE record along too. So A's uncommitted change is now on disk, in the WAL.</p>
+<p class="note">There's only one WAL for the whole server. B's <code>COMMIT</code> flushed it to disk, and that took A's <code>UPDATE</code> record along too. So A's uncommitted change is now on disk, in the WAL.</p>
 <div class="predict"><b>Predict</b><p>We crash PostgreSQL. A's change is in the WAL. Does it count? What are the two balances after the restart?</p></div></section>
 <section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash and restart</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill acid-trip
 docker start acid-trip</pre><textarea hidden>docker kill acid-trip
@@ -183,10 +152,8 @@ docker start acid-trip</textarea></div></section>
 <span class="m">\echo :lsn :xid</span></pre><textarea hidden>\set lsn `cat /tmp/trip_lsn`
 \set xid `cat /tmp/trip_xid`
 \echo :lsn :xid</textarea></div>
-<pre class="out">→ something like 0/41D2A1B0 1813
-If xid has a SELECT glued onto it, the lines got joined when you pasted:
-\set reads to the end of its line and joins everything it finds. Run the
-two \set lines again, one at a time.</pre>
+<pre class="out">→ something like 0/41D2A1B0 1813</pre>
+<p class="note">If <code>xid</code> has a <code>SELECT</code> glued onto it, the lines got joined when you pasted: <code>\set</code> reads to the end of its line and joins everything it finds. Run the two <code>\set</code> lines again, one at a time.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 10000, Jenny 6000</span></pre><textarea hidden>SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 10000, Jenny 6000</textarea></div>
 <p class="note">Your withdrawal is gone. Jenny's $10 survived.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>But A's change WAS in the WAL. Here's every record stamped with A's xid:</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> start_lsn, xid, resource_manager <span class="k">AS</span> rmgr, record_type
@@ -196,15 +163,11 @@ FROM pg_get_wal_records_info(:&#x27;lsn&#x27;, pg_current_wal_insert_lsn())
 WHERE xid = :&#x27;xid&#x27;::xid;</textarea></div>
 <pre class="out">  start_lsn  | xid  | rmgr | record_type
  ------------+------+------+-------------
-  0/41D66040 | 1813 | Heap | HOT_UPDATE
-
-Compare with Part 1. There, the transaction wrote two records: the change
-(Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there&#x27;s
-only the change. The COMMIT record is missing, because A never committed.</pre>
+  0/41D66040 | 1813 | Heap | HOT_UPDATE</pre>
+<p class="note">Compare with Part 1. There, the transaction wrote two records: the change (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's only the change. The <code>COMMIT</code> record is missing, because A never committed.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_xact_status(<span class="m">:&#x27;xid&#x27;</span>::xid8);                        <span class="x">-- aborted</span></pre><textarea hidden>SELECT pg_xact_status(:&#x27;xid&#x27;::xid8);                        -- aborted</textarea></div>
-<p class="note">Recovery replayed A's UPDATE like everything else. But a change only counts if its transaction has a COMMIT record, and A's doesn't. So A's transaction is treated exactly like a ROLLBACK: the $20 version of the row may still be stored, but queries can't see it.</p></section>
+<p class="note">Recovery replayed A's <code>UPDATE</code> like everything else. But a change only counts if its transaction has a <code>COMMIT</code> record, and A's doesn't. So A's transaction is treated like a <code>ROLLBACK</code>: the $20 version of the row may still be stored, but queries can't see it. PostgreSQL can eventually reclaim that space for reuse.</p></section>
 <h2 class="part">What to take away</h2>
-<p class="note">With the default durability settings, COMMIT waits for its WAL record to be flushed. The table's data pages can be written later.</p>
-<p class="note">After a PostgreSQL crash, recovery replays the WAL. Committed changes remain visible; changes from unfinished transactions do not.</p>
-<p class="note">This is how the all-or-nothing from lesson 1 survives a database crash.</p>
-<p class="note">For a deeper look, explore <a href="https://www.postgresql.org/docs/17/pgwalinspect.html" target="_blank" rel="noopener">pg_walinspect</a> and <a href="https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT" target="_blank" rel="noopener">synchronous_commit</a>.</p></main></div><script src="/trip/trip.js"></script></body></html>
+<ul class="takeaways"><li>With the default durability settings, <code>COMMIT</code> waits for its WAL record to be flushed. The table's data pages can be written later.</li><li>After a PostgreSQL crash, recovery replays the WAL. Committed changes remain visible; changes from unfinished transactions do not.</li><li>This is how the all-or-nothing from lesson 1 survives a database crash.</li></ul>
+<p class="note">For a deeper look, explore <a href="https://www.postgresql.org/docs/17/pgwalinspect.html" target="_blank" rel="noopener">pg_walinspect</a> and <a href="https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT" target="_blank" rel="noopener">synchronous_commit</a>.</p>
+<p class="note">Next: how can two transactions see different versions of the same row? <a href="/trip/04-mvcc/">Lesson 4</a> explores multiversion concurrency control (MVCC).</p></main></div><script src="/trip/trip.js"></script></body></html>

@@ -3,31 +3,34 @@
 -- ============================================================================
 -- Terminals: A, B and Shell (a plain terminal in the repository root).
 -- Time: 30–45 min.   Level: intermediate.
--- See lesson 2 for how to open sessions A and B.
 --
 -- If PostgreSQL crashes, which transactions survive? We'll compare a
 -- withdrawal that committed with one that was still in progress.
 --
--- The idea, in three sentences:
---   1. PostgreSQL writes changes to a log, the WAL (write-ahead log), before
---      writing the corresponding changes to the table's data file.
---   2. With the default settings, COMMIT waits for the WAL records to be
---      flushed to storage. The table's data file can be updated later.
---   3. After a crash, Postgres replays the WAL. Changes from transactions with
---      a COMMIT record are visible; unfinished transactions are not.
+-- PostgreSQL writes changes to a log, the WAL (write-ahead log), before
+-- writing the corresponding changes to the table's data file.
 --
--- A flush means asking the operating system to make written data durable on
--- storage, then waiting for confirmation. It's more than handing data to
--- the operating system: data still sitting only in memory could be lost if
--- the machine loses power.
+-- With the default settings, `COMMIT` waits for the WAL records to be flushed
+-- to storage. The table's data file can be updated later.
+--
+-- After a crash, PostgreSQL replays the WAL. Changes from transactions with
+-- a `COMMIT` record are visible; unfinished transactions are not.
+--
+-- A flush asks the operating system to make data durable on storage and waits
+-- for confirmation. Until then, the data might still be in memory, where it
+-- could be lost if the machine loses power.
 --
 -- Writing the WAL first lets PostgreSQL recover after a crash without waiting
 -- for every changed table page to be flushed at each commit.
 --
--- We'll use `docker kill` to stop PostgreSQL without a clean shutdown. This
--- simulates a PostgreSQL process crash, not a power failure: the operating
--- system and its file cache keep running. The psql sessions disconnect; use
--- the commands in lesson 2 to reconnect after the container restarts.
+-- We'll use `docker kill` to stop the PostgreSQL container abruptly, then
+-- restart it to watch recovery. This simulates a PostgreSQL crash: Docker
+-- Desktop and your computer keep running, so it isn't a power failure.
+-- The operating system may still have file data cached in memory. The psql
+-- sessions disconnect when the container stops.
+--
+-- See [lesson 2](/trip/02-lost-updates/) for how to open sessions A and B,
+-- and reconnect after the container restarts.
 --
 -- [A] Set up the shortcuts
 -- Run these commands in A. They define shortcuts we'll use in the exercise.
@@ -43,7 +46,7 @@
 -- A checkpoint or background process can write it to the operating system.
 
 -- `pg_buffercache` lists pages in PostgreSQL's shared buffers. `:dirty` narrows that down
--- to the accounts table and prints one row:
+-- to the `accounts` table and prints one row:
 
 --    page | isdirty
 --   ------+---------
@@ -80,7 +83,7 @@
 -- [A] Reset the bank
 \i workshop/trip/reset.sql
 
--- PREDICT: reset.sql just created the accounts table and inserted your $100.
+-- PREDICT: `reset.sql` just created the `accounts` table and inserted your $100.
 -- Can the bytes for your $100 be read from the table's data file yet?
 
 -- [A] Look
@@ -89,6 +92,10 @@
 -- --------+--------------
 --  t      | f              ← usually
 :dirty                                                     -- 0 | t
+-- If `:dirty` shows `t`, the page is already dirty because `reset.sql`
+-- inserted the starting balances. PostgreSQL changed the page in memory,
+-- but hasn't written it out yet.
+--
 -- If `in_data_file` is false, the bytes aren't in the file as the operating
 -- system reads it yet. Background writes can make your result different.
 
@@ -98,15 +105,15 @@ CHECKPOINT;
 :dirty                                                     -- 0 | f
 -- The page is no longer marked dirty, and the file read contains $100.
 --
--- A CHECKPOINT writes changed pages to the data files and flushes them to
+-- A `CHECKPOINT` writes changed pages to the data files and flushes them to
 -- storage. It also records a recovery starting point in the WAL: changes
 -- before that point are safely reflected in the data files.
 -- After a crash, recovery starts from that point instead of replaying the
 -- entire WAL. Older WAL files can be recycled once they are no longer needed
 -- for other purposes, such as replication or archiving.
 -- Postgres runs one automatically every 5 minutes by default
--- (checkpoint_timeout), or sooner if a lot of WAL has piled up.
--- CHECKPOINT; just forces one now.
+-- (`checkpoint_timeout`), or sooner if a lot of WAL has piled up.
+-- `CHECKPOINT;` just forces one now.
 --
 -- We have a clean starting point: the data file says $100.
 
@@ -114,39 +121,42 @@ CHECKPOINT;
 SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 \echo :start_lsn
 -- → something like 0/1A36D50
---
+
 -- That's an LSN, a Log Sequence Number: a position in the WAL, counted in
 -- bytes from the very start of the log. Think of the WAL as one endless file
--- that only ever grows. Every record has an LSN, and a later record always
--- has a bigger one. The two halves are hex: 0/1A36D50 means byte 0x1A36D50,
--- about 27 million bytes in.
---
+-- that only ever grows. Every record has an LSN, and a later record has a
+-- bigger one. An LSN such as `0/1A36D50` represents one position in the WAL.
+-- We'll use it to find the records written by our transaction. For details on
+-- the format, see the [PostgreSQL documentation](https://www.postgresql.org/docs/17/datatype-pg-lsn.html).
+
 -- Two functions report LSNs we use here:
 --   pg_current_wal_insert_lsn()  where the next WAL record will go (in RAM)
 --   pg_current_wal_flush_lsn()   how far the WAL is safely on disk
--- So "is my COMMIT record on disk?" just means: is its LSN at or before
--- the flush LSN?
+
+-- The flush LSN marks how far PostgreSQL has flushed the WAL. If a record
+-- ends at or before that position, the whole record has been flushed.
 
 -- [A] Withdraw $80, note the transaction's ID, and commit
 BEGIN;
 UPDATE accounts SET balance_cents = balance_cents - 8000
-WHERE id = 1 AND balance_cents >= 8000
+WHERE id = 1
 RETURNING balance_cents;                                   -- 2000
 SELECT pg_current_xact_id() AS xid \gset
 \echo :xid
 -- → a number, like 1790
 COMMIT;
--- That number is this transaction's ID, its xid. Every transaction that
+-- That number is this transaction's ID, its *xid*. Every transaction that
 -- changes data gets one, and every WAL record it writes is stamped with it.
 -- That's how recovery connects a change to its COMMIT record: they carry the
 -- same xid. Postgres also keeps a small record of every xid's outcome (in
--- progress, committed or aborted), which pg_xact_status() reads in Part 3.
+-- progress, committed or aborted), which `pg_xact_status()` reads in Part 3.
 
--- PREDICT: COMMIT has returned. Will the file read contain the $20 yet?
+-- PREDICT: `COMMIT` has returned. Will the file read contain the $20 yet?
 
 -- [A] What did this transaction write to the WAL, and is it on disk?
--- Every WAL record since start_lsn that's stamped with our xid. on_disk:
--- does the record end at or before the flush LSN?
+-- This query finds WAL records written by our transaction since `start_lsn`.
+-- `on_disk` shows whether each record ends at or before the flush LSN:
+-- `t` means it has been flushed; `f` means it hasn't yet.
 SELECT start_lsn, xid, resource_manager AS rmgr, record_type,
        end_lsn <= pg_current_wal_flush_lsn() AS on_disk
 FROM pg_get_wal_records_info(:'start_lsn', pg_current_wal_insert_lsn())
@@ -155,29 +165,25 @@ WHERE xid = :'xid'::xid;
 --  ------------+------+-------------+-------------+---------
 --   0/41D27C10 | 1790 | Heap        | HOT_UPDATE  | t
 --   0/41D29D48 | 1790 | Transaction | COMMIT      | t
---
--- Two separate records, same xid:
---   1. Heap | HOT_UPDATE   the change: your new $20 row version.
---   2. Transaction | COMMIT   the decision: "transaction 1790 counts."
--- The change is logged first, as it happens. The COMMIT record is logged
--- last, when you type COMMIT. Both are on disk: COMMIT didn't return until
--- the COMMIT record was flushed.
---
---   rmgr         "resource manager": which part of Postgres wrote the record
---                and knows how to replay it. Heap = the table data itself.
---                Transaction = commits and aborts. (Btree = indexes, …)
---   HOT_UPDATE   this is your UPDATE. Postgres has two kinds of update
---                record, and HOT is the cheaper one:
---                  HOT_UPDATE  the new row version fits on the same page and
---                              no indexed column changed. Only the table page
---                              is touched. (HOT = "heap-only tuple".)
---                  UPDATE      an indexed column changed, or the page was
---                              full. The new version needs its own index
---                              entry, so you'd also see Btree | INSERT_LEAF.
---                Changing a balance does not touch an indexed column, so
---                this small example will usually show HOT_UPDATE.
---
--- Remember this pair. In Part 3, one of them will be missing.
+
+-- These two records have the same transaction ID. `Heap | HOT_UPDATE`
+-- records the change to the row; `Transaction | COMMIT` records the commit.
+-- The change was logged first, and `COMMIT` returned after its record was
+-- flushed. In Part 3, one of these records will be missing.
+
+-- `rmgr` means resource manager: the part of PostgreSQL responsible for the
+-- record. `HOT_UPDATE` is a type of update that can avoid updating indexes.
+-- This small example will usually produce one because the balance isn't indexed.
+
+-- [A] Check the balance PostgreSQL shows
+SELECT id, owner, balance_cents FROM accounts ORDER BY id;
+--  id | owner | balance_cents
+-- ----+-------+---------------
+--   1 | You   |          2000
+--   2 | Jenny |          5000
+
+-- The committed $20 balance is visible to queries. Now let's see whether its
+-- bytes can also be found in the shared buffer and in the data file.
 
 -- [A] Is the $20 in the table's data file?
 :has20
@@ -185,13 +191,15 @@ WHERE xid = :'xid'::xid;
 -- --------+--------------
 --  t      | f              ← usually
 :dirty                                                     -- 0 | t
--- If `in_data_file` is false, this file read doesn't find the $20 bytes yet.
--- COMMIT waited for the WAL, not for this table page to be written.
+-- The `SELECT` showed the $20 balance. If `in_ram` is true, `:has20` also
+-- found the $20 bytes in PostgreSQL's shared buffer. If `in_data_file` is
+-- false, this file read doesn't find them there yet.
+-- `COMMIT` waited for the WAL to be flushed, but it didn't have to wait for
+-- this table page to be written. PostgreSQL can write the page later, which
+-- helps keep commits fast.
 --
--- This is the speed reason from the top of the file, happening for real:
--- the fast append to the WAL before COMMIT returns, the slow page write
--- later. (Sometimes the background writer writes the page early, and you'll
--- see in_data_file = t and isdirty = f. Part 2 still works.)
+-- Sometimes PostgreSQL writes the page before you check. You may see
+-- `in_data_file = t` and `isdirty = f`; Part 2 still works.
 
 
 -- Part 2 · Crash right after COMMIT -------------------------------------------
@@ -210,7 +218,7 @@ WHERE xid = :'xid'::xid;
 -- checkpoint starting: end-of-recovery immediate wait
 -- checkpoint complete: wrote 42 buffers (0.3%); … lsn=0/…, redo lsn=0/…
 -- database system is ready to accept connections
---
+
 -- The `redo starts at` and `redo done at` lines show recovery replaying WAL
 -- records. The end-of-recovery checkpoint writes recovered pages before
 -- PostgreSQL accepts connections. Log messages and positions may vary.
@@ -226,6 +234,7 @@ WHERE xid = :'xid'::xid;
 --  in_ram | in_data_file
 -- --------+--------------
 --  t      | t
+
 -- The $20 bytes can now be read from the data file. Recovery replayed any
 -- necessary WAL and ran a checkpoint before accepting connections.
 
@@ -242,14 +251,16 @@ SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 2000, Jenny 50
 -- to files in /tmp, which survives a restart. \g FILE writes a query's result
 -- to a file, and \set NAME `cat FILE` reads it back.
 
--- [A] Reset, and save where the WAL is now
+-- [A] Reset the bank
 \i workshop/trip/reset.sql
+
+-- [A] Save where the WAL is now
 SELECT pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/trip_lsn
 
 -- [A] Start a withdrawal and save its transaction ID. Don't commit.
 BEGIN;
 UPDATE accounts SET balance_cents = balance_cents - 8000
-WHERE id = 1 AND balance_cents >= 8000
+WHERE id = 1
 RETURNING balance_cents;                                   -- 2000
 SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 \! cat /tmp/trip_xid
@@ -257,8 +268,8 @@ SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 
 -- [B] Meanwhile Jenny is paid $10, committed
 UPDATE accounts SET balance_cents = balance_cents + 1000 WHERE id = 2;
--- There's only one WAL for the whole server. B's COMMIT flushed it to disk,
--- and that took A's UPDATE record along too. So A's uncommitted change is
+-- There's only one WAL for the whole server. B's `COMMIT` flushed it to disk,
+-- and that took A's `UPDATE` record along too. So A's uncommitted change is
 -- now on disk, in the WAL.
 
 -- PREDICT: we crash PostgreSQL. A's change is in the WAL. Does it count?
@@ -273,9 +284,10 @@ UPDATE accounts SET balance_cents = balance_cents + 1000 WHERE id = 2;
 \set xid `cat /tmp/trip_xid`
 \echo :lsn :xid
 -- → something like 0/41D2A1B0 1813
--- If xid has a SELECT glued onto it, the lines got joined when you pasted:
--- \set reads to the end of its line and joins everything it finds. Run the
--- two \set lines again, one at a time.
+
+-- If `xid` has a `SELECT` glued onto it, the lines got joined when you pasted:
+-- `\set` reads to the end of its line and joins everything it finds. Run the
+-- two `\set` lines again, one at a time.
 
 SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 10000, Jenny 6000
 -- Your withdrawal is gone. Jenny's $10 survived.
@@ -287,25 +299,28 @@ WHERE xid = :'xid'::xid;
 --   start_lsn  | xid  | rmgr | record_type
 --  ------------+------+------+-------------
 --   0/41D66040 | 1813 | Heap | HOT_UPDATE
---
+
 -- Compare with Part 1. There, the transaction wrote two records: the change
 -- (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's
--- only the change. The COMMIT record is missing, because A never committed.
+-- only the change. The `COMMIT` record is missing, because A never committed.
 
 SELECT pg_xact_status(:'xid'::xid8);                        -- aborted
--- Recovery replayed A's UPDATE like everything else. But a change only counts
--- if its transaction has a COMMIT record, and A's doesn't. So A's transaction
--- is treated exactly like a ROLLBACK: the $20 version of the row may still
--- be stored, but queries can't see it.
+-- Recovery replayed A's `UPDATE` like everything else. But a change only counts
+-- if its transaction has a `COMMIT` record, and A's doesn't. So A's transaction
+-- is treated like a `ROLLBACK`: the $20 version of the row may still
+-- be stored, but queries can't see it. PostgreSQL can eventually reclaim
+-- that space for reuse.
 
 -- What to take away ------------------------------------------------------------
--- With the default durability settings, COMMIT waits for its WAL record to be
--- flushed. The table's data pages can be written later.
 --
--- After a PostgreSQL crash, recovery replays the WAL. Committed changes remain
--- visible; changes from unfinished transactions do not.
+-- * With the default durability settings, `COMMIT` waits for its WAL record
+--   to be flushed. The table's data pages can be written later.
+-- * After a PostgreSQL crash, recovery replays the WAL. Committed changes
+--   remain visible; changes from unfinished transactions do not.
+-- * This is how the all-or-nothing from lesson 1 survives a database crash.
 --
--- This is how the all-or-nothing from lesson 1 survives a database crash.
-
 -- For a deeper look, explore [pg_walinspect](https://www.postgresql.org/docs/17/pgwalinspect.html)
 -- and [synchronous_commit](https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT).
+--
+-- Next: how can two transactions see different versions of the same row?
+-- [Lesson 4](/trip/04-mvcc/) explores multiversion concurrency control (MVCC).
