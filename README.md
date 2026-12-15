@@ -71,8 +71,6 @@ This is a psql command that lists the tables in the current database. You should
 
 In the lessons, you'll run SQL commands against these tables to explore how PostgreSQL handles transactions, concurrent changes, and recovery. The first lesson begins with a transfer between your account and Jenny's. The lessons reset the practice data as needed.
 
-[Start lesson 1: All or nothing](https://acid-trip-pgsql.vercel.app/01-all-or-nothing/)
-
 When you're done, type `\q` and press Enter to leave the PostgreSQL prompt and return to your regular terminal. The database container keeps running.
 
 To stop the container, run:
@@ -82,5 +80,7 @@ docker stop acid-trip
 ```
 
 You can start it again later with `docker start acid-trip`.
+
+[Start lesson 1: All or nothing](https://acid-trip-pgsql.vercel.app/01-all-or-nothing/)
 
 \* **A note on *consistency*:** Unlike atomicity, isolation, and durability, consistency isn't a guarantee transactions provide on their own. The database can enforce constraints and provide transaction guarantees, but the application must define and preserve its own rules. Martin Kleppmann discusses this distinction in [Designing Data-Intensive Applications](https://dataintensive.net/).
