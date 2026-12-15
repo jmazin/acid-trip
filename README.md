@@ -1,63 +1,84 @@
 # ACID Trip
 
-Four PostgreSQL exercises, a generated web guide, and the detailed transfer walkthrough.
+Come take an ACID trip with me! Using PostgreSQL, we'll explore database transactions through hands-on exercises: keeping a transfer all-or-nothing, handling concurrent updates, recovering after a crash, and seeing how PostgreSQL keeps multiple versions of data.
+
+ACID describes four properties of transactions: **atomicity** means all changes in a transaction happen together or none do; **consistency**\* means a transaction preserves the application's rules for its data; **isolation** controls how concurrent transactions interact; and **durability** means committed changes survive a crash.
+
+## Get the project
+
+Clone the [ACID Trip repository](https://github.com/jmazin/acid-trip) and enter the project directory:
+
+```sh
+git clone https://github.com/jmazin/acid-trip.git
+cd acid-trip
+```
 
 ## Start PostgreSQL
 
-From this project directory, create a disposable PostgreSQL container (Docker must be running):
+Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/) and start it. Open a terminal in this project directory: Terminal on macOS or PowerShell on Windows. Create a disposable PostgreSQL container:
+
+macOS:
 
 ```sh
-docker run -d --name atm -e POSTGRES_PASSWORD=x \
-  -v "$PWD/workshop:/workshop:ro" postgres:17
+docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v "$PWD/workshop:/workshop:ro" postgres:17
 ```
 
-If a container named `atm` already exists, Docker cannot create another. An existing container only works with this project if its `/workshop` bind mount points to this project's `workshop` directory. Inspect it with `docker inspect atm --format '{{json .Mounts}}'`. If it points elsewhere, preserve any data you need and remove or rename the old container before creating this one. If the existing container has the right mount, start it with `docker start atm`.
+Windows (PowerShell):
 
-Create the workshop database:
+```powershell
+docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v "${PWD}/workshop:/workshop:ro" postgres:17
+```
+
+[What does this command do?](docs/docker.md)
+
+The container is already running after this command finishes. If it stops later, for example after a computer restart, start it again with `docker start acid-trip`. You can check its status with `docker ps -a`.
+
+Once PostgreSQL is ready (check with `docker logs acid-trip`), create the workshop database in your terminal:
 
 ```sh
-docker exec -w / atm psql -U postgres -f workshop/trip/setup.sql
+docker exec -w / acid-trip psql -U postgres -f workshop/trip/setup.sql
 ```
 
-**This recreates the `acid_trip` database and resets its data.** It also resets the container server's `wal_writer_delay` setting. Use a disposable container.
+This sets up the `acid_trip` practice database and gets it ready for the exercises. **If you run it again, it starts fresh and erases the practice data.**
 
-Open separate terminal windows or tabs from this directory:
+## Connect to the database
+
+Run the command for your system in a terminal from the project directory. It opens the PostgreSQL prompt where you can follow the first lesson.
+
+macOS:
 
 ```sh
-workshop/trip/psql.sh A
-workshop/trip/psql.sh B
-workshop/trip/psql.sh Observer
+workshop/trip/psql.sh
 ```
 
-The script loads `tools/psqlrc`, which adds the named prompt and shortcuts such as `:who` and `:locks`. In `psql`, use `\q` to exit. The exercise files contain the instructions and SQL to run in each named session. They reset the practice tables with `\i workshop/trip/reset.sql`; that deletes the previous practice data.
+Windows (PowerShell):
 
-Alternatively, connect manually without the script or shortcuts:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1
+```
+
+You should see a prompt like `Workshop=#`. This means you're connected to the practice database using **psql**, PostgreSQL's command-line tool.
+
+To see the practice tables, type this at the prompt and press Enter:
+
+```sql
+\dt
+```
+
+This is a psql command that lists the tables in the current database. You should see three tables for a small pretend bank: `accounts` holds account balances, `transfers` records money sent between accounts, and `receipts` records successful ATM withdrawals. Amounts are stored in cents, so `10000` means $100.00.
+
+In the lessons, you'll run SQL commands against these tables to explore how PostgreSQL handles transactions, concurrent changes, and recovery. The first lesson begins with a transfer between your account and Jenny's. The lessons reset the practice data as needed.
+
+[Start lesson 1: All or nothing](https://acid-trip-pgsql.vercel.app/trip/01-all-or-nothing/)
+
+When you're done, type `\q` and press Enter to leave the PostgreSQL prompt and return to your regular terminal. The database container keeps running.
+
+To stop the container, run:
 
 ```sh
-docker exec -it -e PGAPPNAME=A -w / atm psql -U postgres -d acid_trip
+docker stop acid-trip
 ```
 
-Use `B` or `Observer` for other sessions. To load the shortcuts in an existing session, run `\i /workshop/trip/tools/psqlrc`. The WAL exercise intentionally stops and restarts the disposable `atm` container.
+You can start it again later with `docker start acid-trip`.
 
-## Exercises and website
-
-The SQL files are the source of truth:
-
-1. `workshop/trip/exercises/01_all_or_nothing.sql`
-2. `workshop/trip/exercises/02_lost_updates.sql`
-3. `workshop/trip/exercises/03_mvcc.sql`
-4. `workshop/trip/exercises/04_wal.sql`
-
-Edit these files, then regenerate the lesson pages:
-
-```sh
-python3 workshop/trip/tools/build_site.py
-```
-
-Run the website from the project directory:
-
-```sh
-python3 -m http.server 8000 --directory dist
-```
-
-Open <http://localhost:8000/> for the four lessons, or <http://localhost:8000/transfer/detailed/> for the detailed transfer walkthrough. The transfer walkthrough is a standalone interactive simulation, not a live database connection. It is copied as-is apart from its navigation; the SQL lesson generator does not build it.
+\* **A note on *consistency*:** Unlike atomicity, isolation, and durability, consistency isn't a guarantee transactions provide on their own. The database can enforce constraints and provide transaction guarantees, but the application must define and preserve its own rules. Martin Kleppmann discusses this distinction in [Designing Data-Intensive Applications](https://dataintensive.net/).

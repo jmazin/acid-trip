@@ -1,7 +1,9 @@
 -- ============================================================================
--- Exercise 3 · MVCC: one row, several versions
+-- Exercise 4 · MVCC: one row, several versions
 -- ============================================================================
 -- Terminals: A and B.   Time: 10 min.   Level: introductory.
+-- This lesson uses sessions A and B. See lesson 2 for how to open them.
+-- This lesson takes a closer look at how PostgreSQL keeps multiple row versions.
 --
 -- The problem: ATM A is halfway through a withdrawal. It has changed your
 -- balance to $20 but hasn't committed. ATM B reads your balance right now.
@@ -24,11 +26,13 @@
 -- didn't. (Your snapshot decides which commits count for you. That's the
 -- difference between read committed and repeatable read in exercise 2.)
 --
--- Shortcut. Paste into A first:
+-- [A] Set up the page shortcut
+-- Run this in A to define a shortcut we'll use in the exercise:
+
 \set page 'SELECT lp AS slot, lp_flags, t_xmin AS xmin, t_xmax AS xmax, t_ctid AS ctid FROM heap_page_items(get_raw_page(''accounts'', 0));'
--- :page lists every row version physically on the accounts page, whether
--- anyone can see it or not. (heap_page_items is from the pageinspect
--- extension.)
+
+-- `:page` lists every row version physically on the accounts page, whether
+-- anyone can see it or not. `heap_page_items` is from the `pageinspect` extension.
 
 
 -- Part 1 · A writes, B reads -------------------------------------------------
@@ -145,5 +149,5 @@ SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;
 --   * Readers never wait: there's always a version they're allowed to see.
 --   * Dead versions pile up until VACUUM clears them out.
 --
--- Next, the WAL exercise: the same rule decides what happens to an
+-- The WAL lesson uses the same rule to explain what happens to an
 -- uncommitted change after a crash.

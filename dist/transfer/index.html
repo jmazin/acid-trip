@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Send Jenny $80 · inside the database</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/atm.css?v=20261211l">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172b42;font:16px/1.5 system-ui,sans-serif}
@@ -18,7 +19,6 @@ h2,h3,p{margin:0}
 .bar i{width:9px;height:9px;border-radius:50%;background:#c4d3db}.bar span{margin-left:8px;background:white;border-radius:6px;padding:1px 8px;flex:1}
 .form{padding:10px 12px 12px;display:grid;gap:4px;font-size:14px}
 .row{display:flex;justify-content:space-between;border-bottom:1px solid #edf1f4;padding:2px 0}.row span{color:#5b7385}
-.send{margin-top:6px;text-align:center;background:#096c5e;color:white;border-radius:6px;padding:5px;font-weight:650}
 .msg{margin:6px 0 0;padding:6px 8px;border-radius:6px;font-weight:650;font-size:14px;min-height:2.2em;background:#edf4f6}
 .msg[data-tone="busy"]{background:#fff4db;color:#7b5310}.msg[data-tone="ok"]{background:#e1f5ed;color:#0d5e4f}.msg[data-tone="bad"]{background:#fbe3e1;color:#8a2620}
 .rid{font:12px ui-monospace,Menlo,monospace;color:#7a909e}
@@ -64,6 +64,21 @@ button{font:inherit;font-weight:650;padding:7px 13px;border-radius:7px;border:1p
 #power{margin-left:auto;color:#a33a30;border-color:#e3b0aa;background:#fff7f6}#power.restore{color:#096d61;border-color:#9fcfc5;background:#effaf6}
 :focus-visible{outline:3px solid #af7313;outline-offset:2px}
 @media(max-width:1000px){.cols{grid-template-columns:1fr}.memdisk,.tbls{grid-template-columns:1fr}#power{margin-left:0}}
+/* Keep the simulator's state colors while matching the workshop's quieter UI. */
+body{background:#fff;color:#263238;font-family:Arial,Helvetica,sans-serif}
+header{background:#fff;color:#263238;border-bottom:1px solid #d8e0e3}
+header nav,main{max-width:1500px}nav a{color:#245c74;text-underline-offset:3px}nav strong small{color:#526970}
+.panel{border-color:#d8e0e3;border-radius:4px}
+.story{border-color:#d8e0e3}.story h2{font-family:Arial,Helvetica,sans-serif;font-size:22px}.story p{color:#425962}
+.client,.app,.db,details{border-width:1px;border-radius:4px}
+.db{background:#f8fbfa;border-color:#a7c2bb}
+.bar{background:#eef2f3}button.primary{background:#315e6a;border-color:#315e6a}
+.sec{letter-spacing:0;text-transform:none;color:#526970;font-size:13px}
+.zone{border-radius:4px}.zone.ram{background:#faf8f0;border:1px dashed #c1b383}.zone.disk{background:#f0f5f7;border:1px solid #9db4be}
+.zone h4,.db-head h3,.total b,td.amt,.vers li b{font-family:Arial,Helvetica,sans-serif}
+.zone h4{font-size:18px}.db-head h3{font-size:20px}
+.controls{box-shadow:none;border-top:1px solid #d8e0e3}
+button{border-radius:4px}:focus-visible{outline-color:#37728c}
 </style>
 <header><nav aria-label="Demo navigation"><strong>Send Jenny $80 <small>· inside the database</small></strong><span><a href="/trip/">ACID Trip lessons</a></span></nav></header>
 <main>
@@ -72,7 +87,7 @@ button{font:inherit;font-weight:650;padding:7px 13px;border-radius:7px;border:1p
 <div class="cols">
 <div>
 <section class="client" aria-label="Your browser"><div class="bar"><i></i><i></i><i></i><span>yourbank.example/transfer</span></div>
-<div class="form"><b>You</b><div class="row"><span>Your balance</span><b id="bal"></b></div><div class="row"><span>To</span><b>Jenny</b></div><div class="row"><span>Amount</span><b>$80.00</b></div><div class="send">Send</div><p class="msg" id="msg"></p><span class="rid" id="rid"></span></div></section>
+<div class="form"><b>You</b><div class="row"><span>Your balance</span><b id="bal"></b></div><div class="row"><span>To</span><b>Jenny</b></div><div class="row"><span>Amount</span><b>$80.00</b></div><p class="msg" id="msg"></p><span class="rid" id="rid"></span></div></section>
 <div class="vwire" id="wireYou"><span class="down"></span><span class="up"></span></div>
 <section class="app" aria-label="The bank's app"><h3>Bank’s app</h3><b id="appLabel">Your transfer</b><p id="app"></p></section>
 <div class="vwire" id="wireDb"><span class="down"></span><span class="up"></span></div>
@@ -115,5 +130,5 @@ return "Sent";</pre>
 </section>
 </main>
 <script src="/highlight.js?v=20261211l"></script>
-<script src="detailed.js?v=20261211l"></script>
+<script src="transfer.js?v=20261211l"></script>
 </html>

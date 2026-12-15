@@ -52,7 +52,7 @@ h2.part{font-size:22px;border-bottom:2px solid #d5e1e6;padding-bottom:6px}
 .step{background:white;border:1px solid #d5e1e6;border-left:6px solid #9fb3bf;border-radius:12px;padding:14px 18px;margin:14px 0}
 .who{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 .term{display:inline-block;font:700 12px system-ui;letter-spacing:.05em;text-transform:uppercase;border-radius:6px;padding:2px 9px;color:white;background:#5b7385}
-.t-a .term,.term.t-a{background:#1f6fb2}.step.t-a{border-left-color:#1f6fb2}
+.t-a .term,.term.t-a,.t-sql .term{background:#1f6fb2}.step.t-a,.step.t-sql{border-left-color:#1f6fb2}
 .t-b .term,.term.t-b{background:#c0621a}.step.t-b{border-left-color:#c0621a}
 .t-observer .term,.term.t-observer{background:#6b4bb8}.step.t-observer{border-left-color:#6b4bb8}
 .t-shell .term,.term.t-shell{background:#3a4a55}.step.t-shell{border-left-color:#3a4a55}
@@ -87,3 +87,53 @@ blockquote{margin:10px 0;padding:6px 14px;border-left:4px solid #bfd0d9;color:#4
 .start{background:#e9f6f1;border:1px solid #b7e2d3;border-radius:10px;padding:10px 14px}
 @media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}aside{position:static;max-height:none}}
 @media print{header,aside,.copy,.pn{display:none}.wrap{display:block}.step{break-inside:avoid}}
+
+/* A quiet reading surface: the SQL and the sequence carry the lesson. */
+body{background:#fff;color:#263238;font-family:Arial,Helvetica,sans-serif;line-height:1.65}
+a{color:#245c74;text-underline-offset:3px}
+header{background:#fff;color:#263238;border-bottom:1px solid #d8e0e3;position:static}
+header nav{max-width:1200px;padding:16px 28px}
+header .brand{color:#263238;font:700 17px Arial,Helvetica,sans-serif}
+header nav span a,header nav span a.ext{color:#425962}
+header nav span a:hover,header nav span a.on{color:#245c74;border-bottom-color:#245c74}
+.wrap{max-width:1200px;grid-template-columns:220px minmax(0,1fr);gap:56px;padding:42px 28px}
+aside{top:28px;max-height:calc(100vh - 56px)}
+aside h4{font-size:13px;letter-spacing:0;text-transform:none;color:#52646c;margin-bottom:10px}
+.lessons a{border-radius:3px;color:#425962;padding:8px 10px}
+.lessons a:hover{background:#f2f5f5}
+.lessons li.on a{background:#edf3f4;color:#1f4e60}
+.lessons li.on .n,.lessons .n{color:#526970}
+main{max-width:760px}
+h1,h2{font-family:Arial,Helvetica,sans-serif;letter-spacing:-.025em}
+h1{font-size:clamp(30px,3.5vw,40px);font-weight:700;line-height:1.15}
+h2{font-weight:700}
+h3{font-size:17px}
+.kicker{font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;color:#526970;margin-bottom:8px}
+.intro,p.note{color:#34474f}
+.intro p{max-width:70ch}
+code{background:#eef2f3;border-radius:3px;color:#263b44}
+pre.code{background:#f3f6f6;color:#263238;border:1px solid #d8e0e3;border-radius:4px;padding:16px;line-height:1.6}
+pre.code .k{color:#245d77}
+pre.code .s{color:#805327}
+pre.code .m{color:#624c7a}
+pre.code .x{color:#526b5e}
+pre.out{background:#fff;border:0;border-left:2px solid #c7d2d5;border-radius:0;padding:6px 12px;color:#485b62}
+.legend{color:#596c73;border-color:#d8e0e3}
+h2.part{font-size:21px;border-bottom:1px solid #d8e0e3;padding-bottom:10px;margin-top:48px}
+.step{background:transparent;border:0;border-bottom:1px solid #e5eaeb;border-radius:0;padding:18px 0 24px;margin:0}
+.step.t-a,.step.t-b,.step.t-observer,.step.t-shell,.step.t-sql,.step.t-psql{border-left:0}
+.who{margin-bottom:6px}
+.term,.t-a .term,.term.t-a,.t-sql .term,.t-psql .term,.t-b .term,.term.t-b,.t-observer .term,.term.t-observer,.t-shell .term,.term.t-shell{background:#eaf0f1;color:#35515c;border-radius:3px;font-size:12px;letter-spacing:0;text-transform:none}
+.t-b .term,.term.t-b{background:#f4eee5;color:#6c512e}
+.wait{background:#f8efeb;color:#803d31;border-radius:3px}
+.sql.shell pre.code{background:#f3f6f6}
+.copy{background:#fff;color:#315463;border:1px solid #cbd7da;border-radius:3px;opacity:1}
+.copy:hover,.copy.done{background:#e7eff0}
+.predict{background:#faf8f0;border:0;border-left:3px solid #b6a875;border-radius:0;padding:12px 16px}
+.predict b{letter-spacing:0;text-transform:none;color:#675d3d;font-size:14px}
+.predict p{font-size:16px;font-weight:400;color:#403f36}
+.card,.tile,.start{border-radius:4px;box-shadow:none}
+.tile:hover{box-shadow:none;border-color:#8099a2}
+:focus-visible{outline:3px solid #37728c;outline-offset:3px}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:30px;padding:28px 20px}aside{max-height:none}.lessons{display:flex;flex-wrap:wrap;gap:3px}.lessons a{padding:6px 8px}header nav{padding:14px 20px}}
+@media print{header,aside,.copy,.pn{display:none}.wrap{display:block;padding:0}.step{break-inside:avoid}pre.code{white-space:pre-wrap}}

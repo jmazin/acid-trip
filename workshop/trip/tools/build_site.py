@@ -11,7 +11,7 @@ LESSONS = sorted((TRIP / "exercises").glob("[0-9][0-9]_*.sql"))
 LESSON_URL = {p.stem[:2]: "/trip/" + p.stem.replace("_", "-") + "/" for p in LESSONS}
 
 def link_target(href):
-    if href.startswith(("http://", "https://", "#")):
+    if href.startswith(("http://", "https://", "#")) or (href.startswith("/") and not href.startswith("//")):
         return href
     return None
 
@@ -103,8 +103,8 @@ def highlight(code):
     return "\n".join(highlight_line(l) for l in code.split("\n"))
 
 
-HEADER = re.compile(r"^-- \[(A|B|Observer|Shell)\](.*)$")
-PART = re.compile(r"^-- (Part .*?)\s*-*$")
+HEADER = re.compile(r"^-- \[(A|B|Observer|Shell|SQL|psql)\](.*)$")
+PART = re.compile(r"^-- (Part .*?|What to take away)\s*-*$")
 OUTPUT_HINT = re.compile(r"^(ERROR|DETAIL|HINT|INFO|B:|A:|→|e\.g\.|\(0,|lp |tuples:|waits |database |redo |invalid |checkpoint |status |Heap |Time:|[A-Z][a-z]+ *\| )")
 
 
@@ -118,7 +118,9 @@ def render_comments(group):
         body = " ".join(t.strip() for t in texts)[len("PREDICT:"):].strip()
         body = body[:1].upper() + body[1:]
         return '<div class="predict"><b>Predict</b><p>{}</p></div>'.format(inline(body))
-    if any(OUTPUT_HINT.match(t.strip()) for t in texts) or any(t.startswith("  ") for t in texts):
+    if (any(OUTPUT_HINT.match(t.strip()) for t in texts)
+            or any(t.startswith("  ") for t in texts)
+            or any(re.match(r'^-+\+-+', t.strip()) for t in texts)):
         return '<pre class="out">{}</pre>'.format(html.escape("\n".join(texts)))
     return '<p class="note">{}</p>'.format(inline(" ".join(t.strip() for t in texts)))
 
@@ -174,10 +176,11 @@ def render_step(who, title, lines):
         blocks_html = blocks_html.replace('class="sql"', 'class="sql shell"')
     wait = "⏳" in title
     title = title.replace("⏳", "").strip()
-    return ('<section class="step t-{0}"><div class="who"><span class="term">{1}</span>{2}</div>'
-            '<h3>{3}</h3>{4}</section>'
-            .format(who.lower(), who, '<span class="wait">⏳ blocks</span>' if wait else "",
-                    inline(title), blocks_html))
+    label = '' if who in ('SQL', 'psql') else '<span class="term">{}</span>'.format(who)
+    wait_label = '<span class="wait">⏳ blocks</span>' if wait else ''
+    who_html = '<div class="who">{}{}</div>'.format(label, wait_label) if label or wait_label else ''
+    return ('<section class="step t-{0}">{1}<h3>{2}</h3>{3}</section>'
+            .format(who.lower(), who_html, inline(title), blocks_html))
 
 
 def parse_exercise(path):
@@ -212,8 +215,13 @@ def parse_exercise(path):
             part_intro = []
             j = i + 1
             while j < len(lines) and not (HEADER.match(lines[j]) or PART.match(lines[j])):
-                if lines[j].strip():
-                    part_intro.append(lines[j].strip())
+                line = lines[j].strip()
+                if not line or line == '--':
+                    if part_intro:
+                        body.append(render_comments(part_intro))
+                        part_intro = []
+                else:
+                    part_intro.append(line)
                 j += 1
             if part_intro:
                 body.append(render_comments(part_intro))
@@ -262,6 +270,54 @@ def render_intro(lines):
     return "\n".join(out)
 
 
+def render_markdown(text):
+    """Render the small Markdown subset used by the workshop's README files."""
+    lines = text.splitlines()
+    out, paragraph, items = [], [], []
+    i = 0
+
+    def flush():
+        if paragraph:
+            out.append('<p>{}</p>'.format(inline(' '.join(paragraph))))
+            paragraph.clear()
+        if items:
+            out.append('<ol>{}</ol>'.format(''.join('<li>{}</li>'.format(inline(item)) for item in items)))
+            items.clear()
+
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith('```'):
+            flush()
+            i += 1
+            code = []
+            while i < len(lines) and not lines[i].startswith('```'):
+                code.append(lines[i])
+                i += 1
+            raw = '\n'.join(code)
+            out.append('<div class="sql"><button class="copy" type="button">Copy</button>'
+                       '<pre class="code">{0}</pre><textarea hidden>{0}</textarea></div>'.format(html.escape(raw)))
+        elif not line.strip():
+            flush()
+        elif re.match(r'^#{1,3} ', line):
+            flush()
+            level = len(line) - len(line.lstrip('#'))
+            out.append('<h{0}>{1}</h{0}>'.format(level, inline(line[level:].strip())))
+        elif re.match(r'^\d+\. ', line):
+            if paragraph:
+                flush()
+            items.append(re.sub(r'^\d+\. ', '', line))
+        else:
+            if items:
+                flush()
+            paragraph.append(line.strip()
+                             .replace('(docs/docker.md)', '(/trip/docker/)')
+                             .replace('(https://acid-trip-pgsql.vercel.app/trip/01-all-or-nothing/)',
+                                      '(/trip/01-all-or-nothing/)'))
+        i += 1
+    flush()
+    return '\n'.join(out)
+
+
 
 
 def page(title, content, active=None):
@@ -270,9 +326,9 @@ def page(title, content, active=None):
         p.stem[:2], html.escape(parse_exercise(p)["name"])) for p in LESSONS)
     return """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title} · ACID Trip</title><link rel="stylesheet" href="/trip/trip.css"></head>
+<title>{title} · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip/trip.css"></head>
 <body><header><nav aria-label="Navigation"><a class="brand" href="/trip/">ACID Trip</a>
-<span><a href="/trip/">Lessons</a><a href="/transfer/detailed/">Transfer walkthrough</a></span></nav></header>
+<span><a href="/trip/">Lessons</a><a href="/transfer/">Transfer walkthrough</a></span></nav></header>
 <div class="wrap"><aside><h4>Lessons</h4><ol class="lessons">{nav}</ol></aside>
 <main>{content}</main></div><script src="/trip/trip.js"></script></body></html>""".format(
         title=html.escape(title), nav=nav, content=content)
@@ -282,25 +338,23 @@ def main():
     if len(LESSONS) != 4:
         raise SystemExit("Expected exactly four exercise SQL files")
     OUT.mkdir(parents=True, exist_ok=True)
-    links = []
     for path in LESSONS:
         ex = parse_exercise(path)
         num = path.stem[:2]
-        url = LESSON_URL[num]
-        links.append('<li><a href="{}">{} · {}</a></li>'.format(url, num, html.escape(ex["name"])))
         content = ('<p class="kicker">Lesson {}</p><h1>{}</h1><div class="intro">{}</div>'
-                   '<p class="legend">Run each step in its named terminal. '
-                   'Expected results appear in the comments. Source: <code>{}</code></p>{}').format(
-                       num, html.escape(ex["name"]), render_intro(ex["intro"]),
-                       html.escape(str(path.relative_to(ROOT))), ex["body"])
+                   '{}').format(num, html.escape(ex["name"]), render_intro(ex["intro"]),
+                                ex["body"])
         target = OUT / path.stem.replace("_", "-")
         target.mkdir(parents=True, exist_ok=True)
         (target / "index.html").write_text(page(ex["name"], content, num), encoding="utf-8")
-    overview = ('<p class="kicker">PostgreSQL workshop</p><h1>ACID Trip</h1>'
-                '<p>Four exercises on transactions, concurrency, MVCC, and recovery.</p>'
-                '<ol>{}</ol><p><a href="/transfer/detailed/">Explore the detailed transfer walkthrough →</a></p>'
-                '<p>See README.md for setup and instructions.</p>').format("".join(links))
+    readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+    overview = render_markdown(readme)
     (OUT / "index.html").write_text(page("Lessons", overview), encoding="utf-8")
+    docker_docs = OUT / 'docker'
+    docker_docs.mkdir(exist_ok=True)
+    (docker_docs / 'index.html').write_text(
+        page('The Docker command', render_markdown((ROOT / 'docs' / 'docker.md').read_text(encoding='utf-8'))),
+        encoding='utf-8')
     print("Built {} lessons in {}".format(len(LESSONS), OUT))
 
 if __name__ == "__main__":

@@ -1,7 +1,42 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lessons · ACID Trip</title><link rel="stylesheet" href="/trip/trip.css"></head>
+<title>Lessons · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip/trip.css"></head>
 <body><header><nav aria-label="Navigation"><a class="brand" href="/trip/">ACID Trip</a>
-<span><a href="/trip/">Lessons</a><a href="/transfer/detailed/">Transfer walkthrough</a></span></nav></header>
-<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li><a href="/trip/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/trip/02-lost-updates/"><span class="n">02</span>Lost updates: why BEGIN and COMMIT are not enough</a></li><li><a href="/trip/03-mvcc/"><span class="n">03</span>MVCC: one row, several versions</a></li><li><a href="/trip/04-wal/"><span class="n">04</span>The write-ahead log and crash recovery</a></li></ol></aside>
-<main><p class="kicker">PostgreSQL workshop</p><h1>ACID Trip</h1><p>Four exercises on transactions, concurrency, MVCC, and recovery.</p><ol><li><a href="/trip/01-all-or-nothing/">01 · All or nothing</a></li><li><a href="/trip/02-lost-updates/">02 · Lost updates: why BEGIN and COMMIT are not enough</a></li><li><a href="/trip/03-mvcc/">03 · MVCC: one row, several versions</a></li><li><a href="/trip/04-wal/">04 · The write-ahead log and crash recovery</a></li></ol><p><a href="/transfer/detailed/">Explore the detailed transfer walkthrough →</a></p><p>See README.md for setup and instructions.</p></main></div><script src="/trip/trip.js"></script></body></html>
+<span><a href="/trip/">Lessons</a><a href="/transfer/">Transfer walkthrough</a></span></nav></header>
+<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li><a href="/trip/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/trip/02-lost-updates/"><span class="n">02</span>Lost updates: why BEGIN and COMMIT are not enough</a></li><li><a href="/trip/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/trip/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol></aside>
+<main><h1>ACID Trip</h1>
+<p>Come take an ACID trip with me! Using PostgreSQL, we'll explore database transactions through hands-on exercises: keeping a transfer all-or-nothing, handling concurrent updates, recovering after a crash, and seeing how PostgreSQL keeps multiple versions of data.</p>
+<p>ACID describes four properties of transactions: <strong>atomicity</strong> means all changes in a transaction happen together or none do; <strong>consistency</strong>&#42; means a transaction preserves the application's rules for its data; <strong>isolation</strong> controls how concurrent transactions interact; and <strong>durability</strong> means committed changes survive a crash.</p>
+<h2>Get the project</h2>
+<p>Clone the <a href="https://github.com/jmazin/acid-trip" target="_blank" rel="noopener">ACID Trip repository</a> and enter the project directory:</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">git clone https://github.com/jmazin/acid-trip.git
+cd acid-trip</pre><textarea hidden>git clone https://github.com/jmazin/acid-trip.git
+cd acid-trip</textarea></div>
+<h2>Start PostgreSQL</h2>
+<p>Install <a href="https://docs.docker.com/desktop/setup/install/" target="_blank" rel="noopener">Docker Desktop</a> and start it. Open a terminal in this project directory: Terminal on macOS or PowerShell on Windows. Create a disposable PostgreSQL container:</p>
+<p>macOS:</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;$PWD/workshop:/workshop:ro&quot; postgres:17</pre><textarea hidden>docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;$PWD/workshop:/workshop:ro&quot; postgres:17</textarea></div>
+<p>Windows (PowerShell):</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;${PWD}/workshop:/workshop:ro&quot; postgres:17</pre><textarea hidden>docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v &quot;${PWD}/workshop:/workshop:ro&quot; postgres:17</textarea></div>
+<p><a href="/trip/docker/">What does this command do?</a></p>
+<p>The container is already running after this command finishes. If it stops later, for example after a computer restart, start it again with <code>docker start acid-trip</code>. You can check its status with <code>docker ps -a</code>.</p>
+<p>Once PostgreSQL is ready (check with <code>docker logs acid-trip</code>), create the workshop database in your terminal:</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">docker exec -w / acid-trip psql -U postgres -f workshop/trip/setup.sql</pre><textarea hidden>docker exec -w / acid-trip psql -U postgres -f workshop/trip/setup.sql</textarea></div>
+<p>This sets up the <code>acid_trip</code> practice database and gets it ready for the exercises. <strong>If you run it again, it starts fresh and erases the practice data.</strong></p>
+<h2>Connect to the database</h2>
+<p>Run the command for your system in a terminal from the project directory. It opens the PostgreSQL prompt where you can follow the first lesson.</p>
+<p>macOS:</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">workshop/trip/psql.sh</pre><textarea hidden>workshop/trip/psql.sh</textarea></div>
+<p>Windows (PowerShell):</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1</pre><textarea hidden>powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1</textarea></div>
+<p>You should see a prompt like <code>Workshop=#</code>. This means you're connected to the practice database using <strong>psql</strong>, PostgreSQL's command-line tool.</p>
+<p>To see the practice tables, type this at the prompt and press Enter:</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">\dt</pre><textarea hidden>\dt</textarea></div>
+<p>This is a psql command that lists the tables in the current database. You should see three tables for a small pretend bank: <code>accounts</code> holds account balances, <code>transfers</code> records money sent between accounts, and <code>receipts</code> records successful ATM withdrawals. Amounts are stored in cents, so <code>10000</code> means $100.00.</p>
+<p>In the lessons, you'll run SQL commands against these tables to explore how PostgreSQL handles transactions, concurrent changes, and recovery. The first lesson begins with a transfer between your account and Jenny's. The lessons reset the practice data as needed.</p>
+<p><a href="/trip/01-all-or-nothing/">Start lesson 1: All or nothing</a></p>
+<p>When you're done, type <code>\q</code> and press Enter to leave the PostgreSQL prompt and return to your regular terminal. The database container keeps running.</p>
+<p>To stop the container, run:</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code">docker stop acid-trip</pre><textarea hidden>docker stop acid-trip</textarea></div>
+<p>You can start it again later with <code>docker start acid-trip</code>.</p>
+<p>&#42; <strong>A note on <em>consistency</em>:</strong> Unlike atomicity, isolation, and durability, consistency isn't a guarantee transactions provide on their own. The database can enforce constraints and provide transaction guarantees, but the application must define and preserve its own rules. Martin Kleppmann discusses this distinction in <a href="https://dataintensive.net/" target="_blank" rel="noopener">Designing Data-Intensive Applications</a>.</p></main></div><script src="/trip/trip.js"></script></body></html>

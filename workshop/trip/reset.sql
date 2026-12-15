@@ -1,7 +1,7 @@
 -- Reset the bank to its starting state. Every exercise begins with:
 --   \i workshop/trip/reset.sql
--- If this hangs, another terminal still has a transaction open: type ROLLBACK;
--- there (or run :kick in the Observer).
+-- If this hangs, another terminal may still have a transaction open: type
+-- ROLLBACK; in that terminal.
 
 \set echo_before :ECHO
 \set ECHO none
@@ -18,7 +18,7 @@ CREATE TABLE accounts (
   balance_cents bigint NOT NULL CHECK (balance_cents >= 0)
 );
 
--- One row per approved ATM withdrawal. request_id is the ATM's idempotency key.
+-- One row per approved ATM withdrawal, identified by request_id.
 CREATE TABLE receipts (
   request_id   text        PRIMARY KEY,
   account_id   int         NOT NULL REFERENCES accounts(id),
@@ -37,16 +37,11 @@ CREATE TABLE transfers (
 
 INSERT INTO accounts VALUES (1, 'You', 10000), (2, 'Jenny', 5000);   -- $100 and $50
 
--- Two example transfers you sent Jenny earlier this month.
-INSERT INTO transfers VALUES
-  ('TR-1', 1, 2, 2500, '2026-12-01 09:00+00'),
-  ('TR-2', 1, 2, 1500, '2026-12-05 18:30+00');
-
 RESET client_min_messages;
 \unset QUIET
 \set ECHO :echo_before
 SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 \else
-\echo 'reset.sql only runs in the acid_trip database. Connect with workshop/trip/psql.sh'
+\echo 'reset.sql only runs in the acid_trip database. See README for connection commands.'
 \set ECHO :echo_before
 \endif

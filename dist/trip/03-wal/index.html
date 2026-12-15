@@ -1,82 +1,60 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>The write-ahead log and crash recovery · ACID Trip</title><link rel="stylesheet" href="/trip/trip.css"></head>
+<title>The write-ahead log and crash recovery · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip/trip.css"></head>
 <body><header><nav aria-label="Navigation"><a class="brand" href="/trip/">ACID Trip</a>
-<span><a href="/trip/">Lessons</a><a href="/transfer/detailed/">Transfer walkthrough</a></span></nav></header>
-<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li><a href="/trip/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/trip/02-lost-updates/"><span class="n">02</span>Lost updates: why BEGIN and COMMIT are not enough</a></li><li><a href="/trip/03-mvcc/"><span class="n">03</span>MVCC: one row, several versions</a></li><li class="on"><a href="/trip/04-wal/"><span class="n">04</span>The write-ahead log and crash recovery</a></li></ol></aside>
-<main><p class="kicker">Lesson 04</p><h1>The write-ahead log and crash recovery</h1><div class="intro"><p>The problem: the power goes out in the middle of the day. Some withdrawals had committed, some were halfway through. After the restart, which ones count?</p>
+<span><a href="/trip/">Lessons</a><a href="/transfer/">Transfer walkthrough</a></span></nav></header>
+<div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li><a href="/trip/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/trip/02-lost-updates/"><span class="n">02</span>Lost updates: why BEGIN and COMMIT are not enough</a></li><li class="on"><a href="/trip/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/trip/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol></aside>
+<main><p class="kicker">Lesson 03</p><h1>The write-ahead log and crash recovery</h1><div class="intro"><p>See lesson 2 for how to open sessions A and B.</p>
+<p>If PostgreSQL crashes, which transactions survive? We'll compare a withdrawal that committed with one that was still in progress.</p>
 <p>The idea, in three sentences:</p>
-<pre class="out">  1. Every change is written to a log, the WAL (write-ahead log), BEFORE
-     it goes into the table&#x27;s data file.
-  2. COMMIT waits until your changes and a COMMIT record are safely on disk
-     in the WAL. The table&#x27;s data file is updated later, in the background.
+<pre class="out">  1. PostgreSQL writes changes to a log, the WAL (write-ahead log), before
+     writing the corresponding changes to the table&#x27;s data file.
+  2. With the default settings, COMMIT waits for the WAL records to be
+     flushed to storage. The table&#x27;s data file can be updated later.
   3. After a crash, Postgres replays the WAL. Changes from transactions with
-     a COMMIT record count. Everything else is thrown away.</pre>
-<p>Why not just write the data files at COMMIT? Two problems:</p>
-<pre class="out">  Speed. A transfer changes two account rows, which in a real table sit on
-  different pages in different places on disk. Add the indexes and the
-  transfers row, and COMMIT would have to write several 8 KB pages (even
-  if only 8 bytes changed in each), scattered across the disk, and wait for
-  every one. With a WAL, COMMIT appends a few small records to the end of
-  one file and waits for one flush. The page writes happen later, in the
-  background, and many changes to the same page go out together.</pre>
-<pre class="out">  Crashes. Say Postgres writes the debit page, then dies before the credit
-  page. On disk, $80 has left your account and never reached Jenny&#x27;s, and
-  nothing on disk says what was in progress. So after the restart Postgres
-  can&#x27;t finish the transfer or undo it. (Even one page isn&#x27;t safe: an 8 KB
-  page spans several disk sectors, and a power cut can leave it half old
-  and half new, a &quot;torn page&quot;.)
-  With a WAL, the plan is written down before any data page is touched.
-  After a crash, Postgres reads the log. COMMIT record: redo the change.
-  No COMMIT record: it doesn&#x27;t count. The data files can be in any state,
-  because the WAL says what they should hold.</pre>
-<p>In short: the WAL is a crash-safe record of what should happen, so the data files can be updated later, in any order. (The same log also drives replication, where standby servers replay the primary's WAL, and point-in-time recovery.)</p>
-<p>"Just write to disk" isn't hypothetical: it's how Postgres worked until version 7.1 (April 2001). Before each COMMIT, it forced every changed data page to disk. That was slow enough that many people ran it with -F, a flag that turned the disk flushes off: fast, but a crash could corrupt the database. 7.1 added the WAL, so a COMMIT only has to flush one log file, and the release notes told those users they could probably stop using -F.</p>
-<p>"docker kill" sends SIGKILL: no clean shutdown, and everything in RAM is lost. Every psql terminal disconnects. Reconnect with workshop/trip/psql.sh.</p>
-<p>Shortcuts for this exercise. Paste them into A first: \set dirty 'SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(''accounts'') AND relforknumber = 0;' \set has100 'SELECT position(decode(''1027000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) &gt; 0 AS in_ram, position(decode(''1027000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) &gt; 0 AS in_data_file;' \set has20 'SELECT position(decode(''d007000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) &gt; 0 AS in_ram, position(decode(''d007000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) &gt; 0 AS in_data_file;'</p>
-<p>What :dirty shows: Postgres doesn't edit the table's data file directly. It loads the table in 8 KB pages into RAM (the "shared buffers") and changes rows there. A page that has been changed in RAM but not yet written back to disk is DIRTY. Later, a checkpoint or the background writer writes it to disk.</p>
-<p>pg_buffercache lists every page currently in RAM. :dirty narrows that down to the accounts table and prints one row:</p>
+     a COMMIT record are visible; unfinished transactions are not.</pre>
+<p>A flush means asking the operating system to make written data durable on storage, then waiting for confirmation. It's more than handing data to the operating system: data still sitting only in memory could be lost if the machine loses power.</p>
+<p>Writing the WAL first lets PostgreSQL recover after a crash without waiting for every changed table page to be flushed at each commit.</p>
+<p>We'll use <code>docker kill</code> to stop PostgreSQL without a clean shutdown. This simulates a PostgreSQL process crash, not a power failure: the operating system and its file cache keep running. The psql sessions disconnect; use the commands in lesson 2 to reconnect after the container restarts.</p></div><section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Set up the shortcuts</h3><p class="note">Run these commands in A. They define shortcuts we'll use in the exercise.</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set dirty &#x27;SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(&#x27;&#x27;accounts&#x27;&#x27;) AND relforknumber = 0;&#x27;</span>
+<span class="m">\set has100 &#x27;SELECT position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span>
+<span class="m">\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span></pre><textarea hidden>\set dirty &#x27;SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(&#x27;&#x27;accounts&#x27;&#x27;) AND relforknumber = 0;&#x27;
+\set has100 &#x27;SELECT position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;
+\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</textarea></div>
+<p class="note">What <code>:dirty</code> shows: Postgres doesn't edit the table's data file directly. It loads the table in 8 KB pages into RAM (the "shared buffers") and changes rows there. A changed page awaiting writeback from shared buffers is called DIRTY. A checkpoint or background process can write it to the operating system.</p>
+<p class="note"><code>pg_buffercache</code> lists pages in PostgreSQL's shared buffers. <code>:dirty</code> narrows that down to the accounts table and prints one row:</p>
 <pre class="out">   page | isdirty
   ------+---------
       0 | f</pre>
 <pre class="out">  page     which 8 KB page of the table. accounts is tiny: only page 0.
-  isdirty  f = RAM and the data file on disk match.
-           t = RAM has changes the data file doesn&#x27;t have yet.</pre>
-<p>What :has100 and :has20 show: :dirty only says RAM and disk differ. These two look for an actual balance in both places:</p>
+  isdirty  f = the page isn&#x27;t marked as needing writeback.
+           t = the page has been changed and needs writeback.</pre>
+<p class="note">What <code>:has100</code> and <code>:has20</code> show: These shortcuts look for the bytes of a balance in the shared buffer and in the data file as read through the operating system:</p>
 <pre class="out">  in_ram        is it in the page in RAM? get_raw_page reads the page
                 through Postgres&#x27;s RAM.
   in_data_file  is it in the table&#x27;s data file? pg_read_binary_file reads
                 the file through the operating system, skipping Postgres&#x27;s
                 RAM. pg_relation_filepath(&#x27;accounts&#x27;) is the file&#x27;s path,
-                something like base/16384/16390. That file IS the table.</pre>
-<p>A balance is a bigint: 8 bytes, stored lowest byte first. So they search for these bytes:</p>
-<pre class="out">  :has100   10000 cents = 0x2710  →  10 27 00 00 00 00 00 00
-  :has20     2000 cents = 0x07D0  →  d0 07 00 00 00 00 00 00</pre></div><p class="legend">Run each step in its named terminal. Expected results appear in the comments. Source: <code>workshop/trip/exercises/04_wal.sql</code></p><h2 class="part">Part 1 · Where does a committed withdrawal go?</h2>
+                something like base/16384/16390.</pre>
+<p class="note">A file read can be served from the operating system's cache. Finding bytes in the file does not by itself prove they have reached durable storage. The byte search can also find old row versions, not just visible balances.</p>
+<p class="note">A balance is a bigint: 8 bytes, stored lowest byte first. So they search for these bytes:</p>
+<pre class="out">  :has100   10000 = 0x2710  →  10 27 00 00 00 00 00 00
+  :has20     2000 = 0x07D0  →  d0 07 00 00 00 00 00 00</pre></section>
+<h2 class="part">Part 1 · Where does a committed withdrawal go?</h2>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
-<div class="predict"><b>Predict</b><p>Reset.sql just created the accounts table and inserted your $100. Is your $100 in the table's data file on disk yet?</p></div></section>
+<div class="predict"><b>Predict</b><p>Reset.sql just created the accounts table and inserted your $100. Can the bytes for your $100 be read from the table's data file yet?</p></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:has100</span></pre><textarea hidden>:has100</textarea></div>
-<p class="note">in_ram | in_data_file t      | f              (usually)</p>
+<pre class="out"> in_ram | in_data_file
+--------+--------------
+ t      | f              ← usually</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:dirty</span>                                                     <span class="x">-- 0 | t</span></pre><textarea hidden>:dirty                                                     -- 0 | t</textarea></div>
-<p class="note">Not even the reset has reached the data file. The new rows are in RAM and in the WAL. Nothing has forced them into the table's file yet, so they aren't there.</p></section>
+<p class="note">If <code>in_data_file</code> is false, the bytes aren't in the file as the operating system reads it yet. Background writes can make your result different.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Force a checkpoint, then look again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">CHECKPOINT</span>;
 <span class="m">:has100</span>                                                    <span class="x">-- t | t</span>
 <span class="m">:dirty</span>                                                     <span class="x">-- 0 | f</span></pre><textarea hidden>CHECKPOINT;
 :has100                                                    -- t | t
 :dirty                                                     -- 0 | f</textarea></div>
-<pre class="out">Now the data file has your $100, and RAM and disk match.
-
-A CHECKPOINT writes every changed page from RAM into the data files, then
-puts a marker in the WAL: &quot;everything up to here is in the data files.&quot;
-That marker solves two problems:
-  * Recovery starts at the last checkpoint, not at the beginning of time.
-    Everything before it is already safe in the data files.
-  * WAL from before the checkpoint isn&#x27;t needed anymore, so Postgres can
-    recycle it instead of keeping it forever.
-Postgres runs one automatically every 5 minutes by default
-(checkpoint_timeout), or sooner if a lot of WAL has piled up.
-CHECKPOINT; just forces one now.
-
-We have a clean starting point: the data file says $100.</pre></section>
+<p class="note">The page is no longer marked dirty, and the file read contains $100.  A CHECKPOINT writes changed pages to the data files and flushes them to storage. It also records a recovery starting point in the WAL: changes before that point are safely reflected in the data files. After a crash, recovery starts from that point instead of replaying the entire WAL. Older WAL files can be recycled once they are no longer needed for other purposes, such as replication or archiving. Postgres runs one automatically every 5 minutes by default (checkpoint_timeout), or sooner if a lot of WAL has piled up. CHECKPOINT; just forces one now.  We have a clean starting point: the data file says $100.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Remember where the WAL ends right now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_current_wal_insert_lsn() <span class="k">AS</span> start_lsn \gset
 <span class="m">\echo :start_lsn</span></pre><textarea hidden>SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 \echo :start_lsn</textarea></div>
@@ -107,7 +85,7 @@ SELECT pg_current_xact_id() AS xid \gset
 <pre class="out">→ a number, like 1790</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
 <p class="note">That number is this transaction's ID, its xid. Every transaction that changes data gets one, and every WAL record it writes is stamped with it. That's how recovery connects a change to its COMMIT record: they carry the same xid. Postgres also keeps a small record of every xid's outcome (in progress, committed or aborted), which pg_xact_status() reads in Part 3.</p>
-<div class="predict"><b>Predict</b><p>COMMIT has returned. Is the $20 in the table's data file on disk?</p></div></section>
+<div class="predict"><b>Predict</b><p>COMMIT has returned. Will the file read contain the $20 yet?</p></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What did this transaction write to the WAL, and is it on disk?</h3><p class="note">Every WAL record since start_lsn that's stamped with our xid. on_disk: does the record end at or before the flush LSN?</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> start_lsn, xid, resource_manager <span class="k">AS</span> rmgr, record_type,
        end_lsn &lt;= pg_current_wal_flush_lsn() <span class="k">AS</span> on_disk
@@ -139,21 +117,23 @@ the COMMIT record was flushed.
                  UPDATE      an indexed column changed, or the page was
                              full. The new version needs its own index
                              entry, so you&#x27;d also see Btree | INSERT_LEAF.
-               Changing a balance never touches an indexed column (only id
-               is indexed), so here it&#x27;s always HOT_UPDATE.
+               Changing a balance does not touch an indexed column, so
+               this small example will usually show HOT_UPDATE.
 
 Remember this pair. In Part 3, one of them will be missing.</pre></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Is the $20 in the table's data file?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:has20</span></pre><textarea hidden>:has20</textarea></div>
-<p class="note">in_ram | in_data_file t      | f              (usually)</p>
+<pre class="out"> in_ram | in_data_file
+--------+--------------
+ t      | f              ← usually</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:dirty</span>                                                     <span class="x">-- 0 | t</span></pre><textarea hidden>:dirty                                                     -- 0 | t</textarea></div>
-<p class="note">No. The $20 is in RAM and in the WAL. The data file still says $100. COMMIT didn't wait for the data file. It only waited for the WAL.  This is the speed reason from the top of the file, happening for real: the fast append to the WAL before COMMIT returns, the slow page write later. (Sometimes the background writer writes the page early, and you'll see in_data_file = t and isdirty = f. Part 2 still works.)</p></section>
+<p class="note">If <code>in_data_file</code> is false, this file read doesn't find the $20 bytes yet. COMMIT waited for the WAL, not for this table page to be written.  This is the speed reason from the top of the file, happening for real: the fast append to the WAL before COMMIT returns, the slow page write later. (Sometimes the background writer writes the page early, and you'll see in_data_file = t and isdirty = f. Part 2 still works.)</p></section>
 <h2 class="part">Part 2 · Crash right after COMMIT</h2>
-<div class="predict"><b>Predict</b><p>We pull the plug now. The data file says $100, the WAL says $20. After the restart, which one wins?</p></div>
-<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash, restart, and read the log (wait a few seconds after start)</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill atm
-docker start atm
-docker logs --tail 10 atm 2&gt;&amp;1</pre><textarea hidden>docker kill atm
-docker start atm
-docker logs --tail 10 atm 2&gt;&amp;1</textarea></div>
+<div class="predict"><b>Predict</b><p>We crash PostgreSQL now. After the restart, which balance will a query see: the original $100 or the committed $20?</p></div>
+<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash, restart, and read the log (wait a few seconds after start)</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill acid-trip
+docker start acid-trip
+docker logs --tail 10 acid-trip 2&gt;&amp;1</pre><textarea hidden>docker kill acid-trip
+docker start acid-trip
+docker logs --tail 10 acid-trip 2&gt;&amp;1</textarea></div>
 <pre class="out">database system was not properly shut down; automatic recovery in progress
 redo starts at 0/…
 invalid record length at 0/…: expected at least 24, got 0
@@ -162,48 +142,19 @@ checkpoint starting: end-of-recovery immediate wait
 checkpoint complete: wrote 42 buffers (0.3%); … lsn=0/…, redo lsn=0/…
 database system is ready to accept connections
 
-Line by line:
-
-redo starts at 0/…
-  Recovery begins replaying the WAL at this LSN: the last checkpoint.
-
-invalid record length at 0/…: expected at least 24, got 0
-  Looks like an error. It isn&#x27;t: it&#x27;s how recovery finds the END of the
-  WAL. Nothing marks where the WAL ends. WAL files are created full-size
-  and filled with zeros, so recovery reads record after record until it
-  hits one that can&#x27;t be real. Every record starts with its length, and
-  the smallest possible record is 24 bytes. Past the last real record it
-  reads zeros: length 0. Impossible, so that&#x27;s the end.
-  (You might instead see &quot;incorrect resource manager data checksum&quot; or
-  &quot;record with incorrect prev-link&quot;. Same meaning: WAL files get reused,
-  so the space after the last record can hold leftovers from an old file.
-  Every record carries a checksum, and leftovers fail it. This is also
-  why a record half-written at the moment of the crash is never replayed:
-  its checksum doesn&#x27;t match, so the WAL &quot;ends&quot; just before it.)
-
-redo done at 0/…
-  The last complete record. Everything in between has been replayed into
-  pages in RAM.
-
-checkpoint starting: end-of-recovery immediate wait
-  Before letting anyone in, write all those replayed pages to the data
-  files, so a second crash wouldn&#x27;t have to replay the same WAL again.
-  immediate: as fast as possible (normal checkpoints spread their writes
-  over minutes). wait: don&#x27;t accept connections until it&#x27;s done.
-
-checkpoint complete: wrote 42 buffers (0.3%); … redo lsn=0/…
-  42 dirty pages (8 KB each) went to the data files, your $20 page among
-  them. redo lsn is where the NEXT recovery would start: everything
-  before it is now safely in the data files.</pre></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reconnect (workshop/trip/psql.sh A) and look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 2000, Jenny 5000</span></pre><textarea hidden>SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 2000, Jenny 5000</textarea></div>
-<p class="note">The WAL wins. "redo starts at" is the CHECKPOINT from Part 1: that's the marker it left in the WAL. Everything before it was already in the data files, so recovery only had to replay from there. It found your UPDATE and its COMMIT record, and applied the UPDATE to the old page. The data file was behind, and the WAL brought it up to date.</p></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>And the data file, now? The shortcuts died with the server, so this</h3><p class="note">is :has20's data-file check, typed out.</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> position(decode(<span class="s">&#x27;d007000000000000&#x27;</span>, <span class="s">&#x27;hex&#x27;</span>)
-                <span class="k">IN</span> pg_read_binary_file(pg_relation_filepath(<span class="s">&#x27;accounts&#x27;</span>))) &gt; 0
-         <span class="k">AS</span> in_data_file;                                  <span class="x">-- t</span></pre><textarea hidden>SELECT position(decode(&#x27;d007000000000000&#x27;, &#x27;hex&#x27;)
-                IN pg_read_binary_file(pg_relation_filepath(&#x27;accounts&#x27;))) &gt; 0
-         AS in_data_file;                                  -- t</textarea></div>
-<p class="note">Before the crash: f. Now: t. Recovery replayed the WAL onto the page, then ran a checkpoint ("checkpoint starting: end-of-recovery" in the logs) that wrote the page to the data file. The data file has caught up with the WAL.  That's what COMMIT promises: once it returns, your change survives a crash.</p></section>
+The `redo starts at` and `redo done at` lines show recovery replaying WAL
+records. The end-of-recovery checkpoint writes recovered pages before
+PostgreSQL accepts connections. Log messages and positions may vary.</pre></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reconnect as A, then set up the balance shortcut again</h3><p class="note">Use the command for A in lesson 2. The old psql session disconnected, so the shortcut needs to be defined again in this new session.</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span></pre><textarea hidden>\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look for the $20 balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:has20</span></pre><textarea hidden>:has20</textarea></div>
+<pre class="out"> in_ram | in_data_file
+--------+--------------
+ t      | t
+The $20 bytes can now be read from the data file. Recovery replayed any
+necessary WAL and ran a checkpoint before accepting connections.</pre></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check the balances PostgreSQL shows now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 2000, Jenny 5000</span></pre><textarea hidden>SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 2000, Jenny 5000</textarea></div>
+<p class="note">The committed withdrawal survived the crash. Recovery found its WAL records and brought the data file up to date. The SELECT shows the current balances, even if the raw page also contains bytes from an older version.</p></section>
 <h2 class="part">Part 3 · Crash BEFORE COMMIT</h2>
 <p class="note">psql variables vanish when the server dies, so we save the numbers we need to files in /tmp, which survives a restart. \g FILE writes a query's result to a file, and \set NAME <code>cat FILE</code> reads it back.</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, and save where the WAL is now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span>
@@ -223,10 +174,10 @@ SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 <pre class="out">→ a number, like 1813: this transaction&#x27;s xid, as in Part 1.</pre></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Meanwhile Jenny is paid $10, committed</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 1000 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 1000 WHERE id = 2;</textarea></div>
 <p class="note">There's only one WAL for the whole server. B's COMMIT flushed it to disk, and that took A's UPDATE record along too. So A's uncommitted change is now on disk, in the WAL.</p>
-<div class="predict"><b>Predict</b><p>We pull the plug. A's change is in the WAL. Does it count? What are the two balances after the restart?</p></div></section>
-<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash and restart</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill atm
-docker start atm</pre><textarea hidden>docker kill atm
-docker start atm</textarea></div></section>
+<div class="predict"><b>Predict</b><p>We crash PostgreSQL. A's change is in the WAL. Does it count? What are the two balances after the restart?</p></div></section>
+<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash and restart</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill acid-trip
+docker start acid-trip</pre><textarea hidden>docker kill acid-trip
+docker start acid-trip</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reconnect, reload the saved numbers, look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set lsn `cat /tmp/trip_lsn`</span>
 <span class="m">\set xid `cat /tmp/trip_xid`</span>
 <span class="m">\echo :lsn :xid</span></pre><textarea hidden>\set lsn `cat /tmp/trip_lsn`
@@ -251,15 +202,9 @@ Compare with Part 1. There, the transaction wrote two records: the change
 (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there&#x27;s
 only the change. The COMMIT record is missing, because A never committed.</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_xact_status(<span class="m">:&#x27;xid&#x27;</span>::xid8);                        <span class="x">-- aborted</span></pre><textarea hidden>SELECT pg_xact_status(:&#x27;xid&#x27;::xid8);                        -- aborted</textarea></div>
-<p class="note">Recovery replayed A's UPDATE like everything else. But a change only counts if its transaction has a COMMIT record, and A's doesn't. So A's transaction is treated exactly like a ROLLBACK: the $20 version of the row exists, but nobody can see it, and VACUUM will clean it up later.</p>
-<pre class="out">What to take away ------------------------------------------------------------
-
-  * The WAL is the truth. The data files catch up later.
-  * COMMIT = &quot;your COMMIT record is on disk in the WAL.&quot; Nothing less.
-  * After a crash: COMMIT record in the WAL → the change counts.
-                   No COMMIT record        → it never happened.
-
-This is how the all-or-nothing from exercise 1 survives the database itself
-dying halfway, not just your code.
-
-For a deeper look, explore pg_walinspect and synchronous_commit.</pre></section></main></div><script src="/trip/trip.js"></script></body></html>
+<p class="note">Recovery replayed A's UPDATE like everything else. But a change only counts if its transaction has a COMMIT record, and A's doesn't. So A's transaction is treated exactly like a ROLLBACK: the $20 version of the row may still be stored, but queries can't see it.</p></section>
+<h2 class="part">What to take away</h2>
+<p class="note">With the default durability settings, COMMIT waits for its WAL record to be flushed. The table's data pages can be written later.</p>
+<p class="note">After a PostgreSQL crash, recovery replays the WAL. Committed changes remain visible; changes from unfinished transactions do not.</p>
+<p class="note">This is how the all-or-nothing from lesson 1 survives a database crash.</p>
+<p class="note">For a deeper look, explore <a href="https://www.postgresql.org/docs/17/pgwalinspect.html" target="_blank" rel="noopener">pg_walinspect</a> and <a href="https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT" target="_blank" rel="noopener">synchronous_commit</a>.</p></main></div><script src="/trip/trip.js"></script></body></html>
