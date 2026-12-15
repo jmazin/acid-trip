@@ -20,43 +20,43 @@
 <p class="note">First, let's see a later <code>SELECT</code> find a change committed by another connection. A will stay in the same transaction for both reads.</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Start a transaction and read the balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">SELECT</span> balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
-SELECT balance_cents FROM accounts WHERE id = 1;</textarea></div>
-<pre class="out"> balance_cents
----------------
-         10000</pre></section>
+<span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
+SELECT balance FROM accounts WHERE id = 1;</textarea></div>
+<pre class="out"> balance
+---------
+    100</pre></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Withdraw $80</h3><p class="note">B is not in an explicit transaction, so this statement commits on its own.</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance = balance - 80 WHERE id = 1;</textarea></div>
 <div class="predict"><b>Predict</b><p>A is still in the same transaction. What balance will it read now?</p></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Read the balance again, then end the transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT balance_cents FROM accounts WHERE id = 1;</textarea></div>
-<pre class="out"> balance_cents
----------------
-          2000</pre>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Read the balance again, then end the transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;</textarea></div>
+<pre class="out"> balance
+---------
+     20</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
 <p class="note">A's second <code>SELECT</code> sees B's committed change, even though A's transaction began before B made it. Now let's see why this doesn't necessarily prevent lost updates.</p></section>
 <h2 class="part">Part 2 · Two ATMs, one balance</h2>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank for the ATM example</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
 <p class="note">Each ATM will read the balance, calculate the new balance and store it before writing it back.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A opens a transaction, reads, calculates</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">SELECT</span> balance_cents - 8000 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
+<span class="k">SELECT</span> balance - 80 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
 <span class="m">\echo ATM A will write :new_balance</span></pre><textarea hidden>BEGIN;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM A will write :new_balance</textarea></div>
-<pre class="out">→ ATM A will write 2000</pre>
+<pre class="out">→ ATM A will write 20</pre>
 <p class="note">Here psql plays the application: <code>\gset</code> stores the result in a variable, <code>\echo</code> displays it, and <code>:new_balance</code> uses it.</p></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>ATM B opens a transaction, reads, calculates</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">SELECT</span> balance_cents - 8000 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
+<span class="k">SELECT</span> balance - 80 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
 <span class="m">\echo ATM B will write :new_balance</span></pre><textarea hidden>BEGIN;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM B will write :new_balance</textarea></div>
-<pre class="out">→ ATM B will write 2000 (A hasn&#x27;t written anything yet)</pre></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A writes. This takes a <em>row lock</em> on account 1.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;   <span class="x">-- UPDATE 1</span>
-<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount_cents) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 8000);</pre><textarea hidden>UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;   -- UPDATE 1
-INSERT INTO receipts (request_id, account_id, amount_cents) VALUES (&#x27;ATM-A-1&#x27;, 1, 8000);</textarea></div>
+<pre class="out">→ ATM B will write 20 (A hasn&#x27;t written anything yet)</pre></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A writes. This takes a <em>row lock</em> on account 1.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;   <span class="x">-- UPDATE 1</span>
+<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 80);</pre><textarea hidden>UPDATE accounts SET balance = :new_balance WHERE id = 1;   -- UPDATE 1
+INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-A-1&#x27;, 1, 80);</textarea></div>
 <p class="note">When A updated the row, PostgreSQL automatically took a <strong>row lock</strong>. Another transaction that wants to change that row <strong>must wait until A commits or rolls back</strong>.</p>
 <div class="predict"><b>Predict</b><p>B now writes. Will it wait? Will it fail when A commits?</p></div></section>
-<section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>ATM B writes. Blocks: A holds the row lock.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;</textarea></div>
-<p class="note">A changed account 1, but A hasn't committed. A might still ROLLBACK, and then its change would disappear. So Postgres doesn't know yet which version of the row is real: the old 10000, or A's 2000.</p>
+<section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>ATM B writes. Blocks: A holds the row lock.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance = :new_balance WHERE id = 1;</textarea></div>
+<p class="note">A changed account 1, but A hasn't committed. A might still ROLLBACK, and then its change would disappear. So Postgres doesn't know yet which version of the row is real: the old 100, or A's 20.</p>
 <p class="note">If B could change the row now, it might build on a change that's about to vanish. Postgres won't allow that.</p>
 <p class="note">The lock blocks other <em>writes</em> to account 1 until A commits or rolls back.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>See it for yourself. Ask Postgres who is waiting on whom:</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_backend_pid() <span class="k">AS</span> my_pid;
@@ -70,75 +70,75 @@ FROM pg_stat_activity
 WHERE datname = current_database() AND pid &lt;&gt; pg_backend_pid();</textarea></div>
 <p class="note">In B's row, <code>waiting_for</code> shows A's process ID and <code>wait_event_type</code> is <code>Lock</code>.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A commits. B's <code>UPDATE</code> unblocks: UPDATE 1.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div></section>
-<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>ATM B files its receipt and commits too</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount_cents) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-B-1&#x27;</span>, 1, 8000);
-<span class="k">COMMIT</span>;</pre><textarea hidden>INSERT INTO receipts (request_id, account_id, amount_cents) VALUES (&#x27;ATM-B-1&#x27;, 1, 8000);
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>ATM B files its receipt and commits too</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-B-1&#x27;</span>, 1, 80);
+<span class="k">COMMIT</span>;</pre><textarea hidden>INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-B-1&#x27;, 1, 80);
 COMMIT;</textarea></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What happened?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 2000</span>
-<span class="k">SELECT</span> count(*), sum(amount_cents) <span class="k">FROM</span> receipts;          <span class="x">-- 2 | 16000</span></pre><textarea hidden>SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
-SELECT count(*), sum(amount_cents) FROM receipts;          -- 2 | 16000</textarea></div>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What happened?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 20</span>
+<span class="k">SELECT</span> count(*), sum(amount) <span class="k">FROM</span> receipts;          <span class="x">-- 2 | 160</span></pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;           -- 20
+SELECT count(*), sum(amount) FROM receipts;          -- 2 | 160</textarea></div>
 <p class="note">The lock made B wait, but B then wrote the number it had calculated from the earlier balance, replacing A's update. This is a <em>lost update</em>. That balance was current when B read it, but became stale after A committed. The lock can't update B's earlier calculation. Read Committed doesn't protect a calculation made from an earlier read.</p></section>
 <h2 class="part">Part 3 · Update using the current balance</h2>
-<p class="note">What were the ATMs doing? Each read the balance, calculated 2000, and stored it in <code>new_balance</code> before writing it back. That's a common pattern in application code: read a value, calculate, then save the result. Here, though, both calculations used the same $100 balance. B's stored result didn't change when A withdrew money.</p>
+<p class="note">What were the ATMs doing? Each read the balance, calculated 20, and stored it in <code>new_balance</code> before writing it back. That's a common pattern in application code: read a value, calculate, then save the result. Here, though, both calculations used the same $100 balance. B's stored result didn't change when A withdrew money.</p>
 <p class="note">What if each ATM asks PostgreSQL to subtract $80 from the current balance, instead of writing a number calculated from an earlier read? This is an <em>atomic</em> <code>UPDATE</code>: the calculation and update happen in one statement.</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A: subtract from the current balance</h3><div class="predict"><b>Predict</b><p>If both ATMs try this update, can they both withdraw $80 from the $100 account?</p></div>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80
 <span class="k">WHERE</span> id = 1
-<span class="k">RETURNING</span> balance_cents;                                   <span class="x">-- 2000, UPDATE 1</span></pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000
+<span class="k">RETURNING</span> balance;                                   <span class="x">-- 20, UPDATE 1</span></pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance = balance - 80
 WHERE id = 1
-RETURNING balance_cents;                                   -- 2000, UPDATE 1</textarea></div></section>
+RETURNING balance;                                   -- 20, UPDATE 1</textarea></div></section>
 <section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>ATM B: same statement. Blocks on the row lock.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80
 <span class="k">WHERE</span> id = 1
-<span class="k">RETURNING</span> balance_cents;</pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000
+<span class="k">RETURNING</span> balance;</pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance = balance - 80
 WHERE id = 1
-RETURNING balance_cents;</textarea></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A files its receipt and commits. B unblocks and gets an error.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount_cents) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 8000);
-<span class="k">COMMIT</span>;</pre><textarea hidden>INSERT INTO receipts (request_id, account_id, amount_cents) VALUES (&#x27;ATM-A-1&#x27;, 1, 8000);
+RETURNING balance;</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A files its receipt and commits. B unblocks and gets an error.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 80);
+<span class="k">COMMIT</span>;</pre><textarea hidden>INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-A-1&#x27;, 1, 80);
 COMMIT;</textarea></div>
-<pre class="out">B: ERROR:  new row for relation &quot;accounts&quot; violates check constraint &quot;accounts_balance_cents_check&quot;
-DETAIL:  Failing row contains (1, You, -6000).</pre>
+<pre class="out">B: ERROR:  new row for relation &quot;accounts&quot; violates check constraint &quot;accounts_balance_check&quot;
+DETAIL:  Failing row contains (1, You, -60).</pre>
 <p class="note">B's update tries to subtract $80 from the remaining $20. The balance constraint rejects the negative result, so B's transaction has failed.</p></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Roll back. The app declines the withdrawal: no receipt, no cash.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;</pre><textarea hidden>ROLLBACK;</textarea></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Correct</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 2000</span>
-<span class="k">SELECT</span> count(*), sum(amount_cents) <span class="k">FROM</span> receipts;          <span class="x">-- 1 | 8000</span></pre><textarea hidden>SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
-SELECT count(*), sum(amount_cents) FROM receipts;          -- 1 | 8000</textarea></div>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Correct</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 20</span>
+<span class="k">SELECT</span> count(*), sum(amount) <span class="k">FROM</span> receipts;          <span class="x">-- 1 | 80</span></pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;           -- 20
+SELECT count(*), sum(amount) FROM receipts;          -- 1 | 80</textarea></div>
 <p class="note">After the wait, PostgreSQL applies B's update to the current $20 balance. The result would be negative, so the constraint rejects the update.</p></section>
 <h2 class="part">Part 4 · Lock the row before reading</h2>
 <p class="note">The atomic <code>UPDATE</code> in Part 3 protects the balance. But suppose the bank also has a daily withdrawal limit. The app needs to check today's withdrawals as well as the balance before deciding whether to proceed. Under Read Committed, two ATMs can both see the same total before either withdrawal commits, because their checks don't wait for each other.</p>
 <p class="note">One option is for each ATM to lock the account row <em>before checking</em> the daily total. We won't implement that limit here, but we'll use the account balance to demonstrate how locking before a check works.</p>
-<p class="note">We can say "read this row and lock it, because I'm about to change it" with <code>SELECT ... FOR UPDATE</code>. Taking the lock before doing the work is called <em>pessimistic locking</em>. In Part 2 the lock came at the WRITE, after both ATMs had already read 10000. Here it comes at the READ. B's locking read waits until A is done, then reads the updated balance instead of calculating from the old one.</p>
+<p class="note">We can say "read this row and lock it, because I'm about to change it" with <code>SELECT ... FOR UPDATE</code>. Taking the lock before doing the work is called <em>pessimistic locking</em>. In Part 2 the lock came at the WRITE, after both ATMs had already read 100. Here it comes at the READ. B's locking read waits until A is done, then reads the updated balance instead of calculating from the old one.</p>
 <p class="note">Catch: only other locking reads and writes wait. A plain <code>SELECT</code> still reads straight through. Every code path that reads-then-writes this row has to use <code>SELECT ... FOR UPDATE</code>, or the lost update comes back.</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A reads WITH a row lock, then calculates</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">SELECT</span> balance_cents - 8000 <span class="k">AS</span> new_balance
+<span class="k">SELECT</span> balance - 80 <span class="k">AS</span> new_balance
 <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 <span class="k">FOR</span> <span class="k">UPDATE</span> \gset
 <span class="m">\echo ATM A calculated :new_balance</span></pre><textarea hidden>BEGIN;
-SELECT balance_cents - 8000 AS new_balance
+SELECT balance - 80 AS new_balance
 FROM accounts WHERE id = 1 FOR UPDATE \gset
 \echo ATM A calculated :new_balance</textarea></div>
-<pre class="out">→ ATM A calculated 2000</pre></section>
+<pre class="out">→ ATM A calculated 20</pre></section>
 <section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>ATM B tries the same locking read. Blocks, before it has read anything.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">SELECT</span> balance_cents - 8000 <span class="k">AS</span> new_balance
+<span class="k">SELECT</span> balance - 80 <span class="k">AS</span> new_balance
 <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 <span class="k">FOR</span> <span class="k">UPDATE</span> \gset
 <span class="m">\echo ATM B calculated :new_balance</span></pre><textarea hidden>BEGIN;
-SELECT balance_cents - 8000 AS new_balance
+SELECT balance - 80 AS new_balance
 FROM accounts WHERE id = 1 FOR UPDATE \gset
 \echo ATM B calculated :new_balance</textarea></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A calculated 2000, so write, file the receipt, and commit.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;
-<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount_cents) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 8000);
-<span class="k">COMMIT</span>;</pre><textarea hidden>UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount_cents) VALUES (&#x27;ATM-A-1&#x27;, 1, 8000);
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A calculated 20, so write, file the receipt, and commit.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;
+<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 80);
+<span class="k">COMMIT</span>;</pre><textarea hidden>UPDATE accounts SET balance = :new_balance WHERE id = 1;
+INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-A-1&#x27;, 1, 80);
 COMMIT;</textarea></div></section>
-<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>B's read has now returned and displays the result.</h3><pre class="out">→ ATM B calculated -6000
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>B's read has now returned and displays the result.</h3><pre class="out">→ ATM B calculated -60
 The result is negative, so the app declines the withdrawal.</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;</pre><textarea hidden>ROLLBACK;</textarea></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Correct again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 2000</span>
-<span class="k">SELECT</span> count(*), sum(amount_cents) <span class="k">FROM</span> receipts;          <span class="x">-- 1 | 8000</span></pre><textarea hidden>SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
-SELECT count(*), sum(amount_cents) FROM receipts;          -- 1 | 8000</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Correct again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 20</span>
+<span class="k">SELECT</span> count(*), sum(amount) <span class="k">FROM</span> receipts;          <span class="x">-- 1 | 80</span></pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;           -- 20
+SELECT count(*), sum(amount) FROM receipts;          -- 1 | 80</textarea></div></section>
 <h2 class="part">Part 5 · Repeatable Read and retries</h2>
 <p class="note"><code>SELECT ... FOR UPDATE</code> locks the rows it reads. But sometimes an app just needs a consistent view without locking rows. Imagine an account summary that reads the balance and withdrawal history in separate queries. It doesn't update the account, so it doesn't need <code>FOR UPDATE</code>. Under Read Committed, a withdrawal could commit between those queries, so the history could include a withdrawal that the balance doesn't reflect.</p>
 <p class="note">Another approach is to use a different isolation level: Repeatable Read. PostgreSQL takes a snapshot at the transaction's first query. Later queries in the transaction see that same snapshot, plus the transaction's own changes. The summary can read a consistent view while other transactions continue to make changes.</p>
@@ -146,31 +146,31 @@ SELECT count(*), sum(amount_cents) FROM receipts;          -- 1 | 8000</textarea
 <p class="note">Let's return to the ATMs to see what happens when transactions also write. Both will read $100 and calculate $20. A writes first; B waits. When A commits, will B's update succeed as it did under Read Committed?</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span> <span class="k">ISOLATION</span> <span class="k">LEVEL</span> <span class="k">REPEATABLE</span> <span class="k">READ</span>;
-<span class="k">SELECT</span> balance_cents - 8000 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
+<span class="k">SELECT</span> balance - 80 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
 <span class="m">\echo ATM A calculated :new_balance</span></pre><textarea hidden>BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM A calculated :new_balance</textarea></div></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>ATM B</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span> <span class="k">ISOLATION</span> <span class="k">LEVEL</span> <span class="k">REPEATABLE</span> <span class="k">READ</span>;
-<span class="k">SELECT</span> balance_cents - 8000 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
+<span class="k">SELECT</span> balance - 80 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
 <span class="m">\echo ATM B calculated :new_balance</span></pre><textarea hidden>BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM B calculated :new_balance</textarea></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A writes</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;
-<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount_cents) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 8000);</pre><textarea hidden>UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount_cents) VALUES (&#x27;ATM-A-1&#x27;, 1, 8000);</textarea></div></section>
-<section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>ATM B writes. Blocks on the row lock, as before.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A writes</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;
+<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 80);</pre><textarea hidden>UPDATE accounts SET balance = :new_balance WHERE id = 1;
+INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-A-1&#x27;, 1, 80);</textarea></div></section>
+<section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>ATM B writes. Blocks on the row lock, as before.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = <span class="m">:new_balance</span> <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance = :new_balance WHERE id = 1;</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>ATM A commits. This time B gets an error instead of UPDATE 1:</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
 <pre class="out">B: ERROR:  could not serialize access due to concurrent update   (SQLSTATE 40001)</pre></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>B's transaction is dead. End it; the app would retry from BEGIN.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;</pre><textarea hidden>ROLLBACK;</textarea></div></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>The retry reads the new balance, so it is declined</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span> <span class="k">ISOLATION</span> <span class="k">LEVEL</span> <span class="k">REPEATABLE</span> <span class="k">READ</span>;
-<span class="k">SELECT</span> balance_cents - 8000 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
+<span class="k">SELECT</span> balance - 80 <span class="k">AS</span> new_balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 \gset
 <span class="m">\echo ATM B would write :new_balance</span></pre><textarea hidden>BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM B would write :new_balance</textarea></div>
-<pre class="out">→ ATM B would write -6000: negative, so the app declines</pre>
+<pre class="out">→ ATM B would write -60: negative, so the app declines</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;</pre><textarea hidden>ROLLBACK;</textarea></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Correct</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 2000</span>
-<span class="k">SELECT</span> count(*) <span class="k">FROM</span> receipts;                             <span class="x">-- 1</span></pre><textarea hidden>SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Correct</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;           <span class="x">-- 20</span>
+<span class="k">SELECT</span> count(*) <span class="k">FROM</span> receipts;                             <span class="x">-- 1</span></pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;           -- 20
 SELECT count(*) FROM receipts;                             -- 1</textarea></div></section>
 <h2 class="part">What to take away</h2>
 <ul class="takeaways"><li>Under Read Committed, a later <code>SELECT</code> can see changes committed since an earlier one, even within the same transaction.</li><li>A lost update can happen when two transactions calculate from the same balance and write their saved results. A lock taken at the write doesn't refresh an earlier calculation.</li><li>An atomic <code>UPDATE</code> can calculate from the current balance. Alternatively, <code>SELECT ... FOR UPDATE</code> can lock the row before reading and calculating.</li><li>Repeatable Read provides a consistent snapshot across queries. In this example, it rejects the conflicting update; the application must roll back and retry the whole transaction with a fresh snapshot.</li></ul>

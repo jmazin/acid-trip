@@ -26,19 +26,19 @@
     2 |        1 |  740 |    0 | (0,2)      ← Jenny, $50</pre>
 <p class="note">Two rows, two versions, both created by the reset's INSERT (xid 740 here; your numbers will differ). <code>lp_flags</code> 1 means a normal row version.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Start a withdrawal. Don't commit.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;
-<span class="k">SELECT</span> ctid, xmin, xmax, balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
-SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;</textarea></div>
-<pre class="out"> ctid  | xmin | xmax | balance_cents
--------+------+------+---------------
-(0,3) |  745 |    0 |          2000</pre>
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80 <span class="k">WHERE</span> id = 1;
+<span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
+<pre class="out"> ctid  | xmin | xmax | balance
+-------+------+------+---------
+(0,3) |  745 |    0 |      20</pre>
 <p class="note">A sees its own new version: slot 3, created by A (xid 745).</p>
 <div class="predict"><b>Predict</b><p>B reads the same row now. Does it wait? What does it see?</p></div></section>
-<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Read the balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;</textarea></div>
-<pre class="out"> ctid  | xmin | xmax | balance_cents
--------+------+------+---------------
-(0,1) |  740 |  745 |         10000</pre>
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Read the balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
+<pre class="out"> ctid  | xmin | xmax | balance
+-------+------+------+---------
+(0,1) |  740 |  745 |     100</pre>
 <p class="note">B doesn't wait, and it gets a DIFFERENT version: slot 1, the original. Its <code>xmax</code> says "replaced by 745", but 745 hasn't committed, so for B this is still the current version.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Both versions are physically on the page</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:page</span></pre><textarea hidden>:page</textarea></div>
 <pre class="out"> slot | lp_flags | xmin | xmax | ctid
@@ -48,10 +48,10 @@ SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;</textarea></d
 <p class="note">Two rows, three versions. Slot 1's <code>ctid</code> points at slot 3: "my newer version is over there." The <code>UPDATE</code> never touched slot 1's balance. It only stamped slot 1's <code>xmax</code> and added slot 3.  A normal <code>SELECT</code> can read the old version without waiting for A's update.</p></section>
 <h2 class="part">Part 2 · Commit, then clean up</h2>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Commit the withdrawal</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div></section>
-<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Read again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;</textarea></div>
-<pre class="out"> ctid  | xmin | xmax | balance_cents
--------+------+------+---------------
-(0,3) |  745 |    0 |          2000</pre>
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Read again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
+<pre class="out"> ctid  | xmin | xmax | balance
+-------+------+------+---------
+(0,3) |  745 |    0 |      20</pre>
 <p class="note">745 committed, so now B sees slot 3.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What did COMMIT change on the page?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:page</span>                                      <span class="x">-- the same three slots as before</span></pre><textarea hidden>:page                                      -- the same three slots as before</textarea></div>
 <p class="note">Nothing. <code>COMMIT</code> didn't touch the rows at all. It only recorded "745 committed". A later Read Committed query can now see slot 3.  Slot 1 is an old version, but it still takes up space. A transaction with an older snapshot might still need it; in this exercise, none does.</p></section>
@@ -66,11 +66,11 @@ SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;</textarea></d
 <h2 class="part">Part 3 · What does ROLLBACK actually do?</h2>
 <div class="predict"><b>Predict</b><p>A updates the row, then rolls back. What's on the page afterwards?</p></div>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Update and roll back</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 1000 <span class="k">WHERE</span> id = 1;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 10 <span class="k">WHERE</span> id = 1;
 <span class="k">SELECT</span> pg_current_xact_id() <span class="k">AS</span> xid \gset
 <span class="k">ROLLBACK</span>;
 <span class="m">:page</span></pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 1000 WHERE id = 1;
+UPDATE accounts SET balance = balance - 10 WHERE id = 1;
 SELECT pg_current_xact_id() AS xid \gset
 ROLLBACK;
 :page</textarea></div>
@@ -81,10 +81,10 @@ ROLLBACK;
     4 |        1 |  748 |    0 | (0,4)      ← the $10 version, still here</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_xact_status(<span class="m">:&#x27;xid&#x27;</span>::xid8);        <span class="x">-- aborted</span></pre><textarea hidden>SELECT pg_xact_status(:&#x27;xid&#x27;::xid8);        -- aborted</textarea></div>
 <p class="note"><code>ROLLBACK</code> didn't touch the page either. The new version is still there, and slot 3 still says "replaced by 748". Postgres only recorded "748 aborted". Readers check that, and ignore slot 4: a version whose creator aborted never existed, as far as they're concerned. <code>VACUUM</code> removes it later.</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance_cents <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;</textarea></div>
-<pre class="out"> ctid  | xmin | xmax | balance_cents
--------+------+------+---------------
-(0,3) |  745 |  748 |          2000</pre>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
+<pre class="out"> ctid  | xmin | xmax | balance
+-------+------+------+---------
+(0,3) |  745 |  748 |      20</pre>
 <p class="note">You still see slot 3, even though its <code>xmax</code> says 748. 748 aborted, so that <code>xmax</code> doesn't count.  The old row version is still available after <code>ROLLBACK</code>. Other transactions ignore the uncommitted version, preserving the all-or-nothing behavior from lesson 1.</p></section>
 <h2 class="part">What to take away</h2>
 <ul class="takeaways"><li><code>UPDATE</code> creates a new row version and stamps the old one's <code>xmax</code>. <code>DELETE</code> stamps <code>xmax</code> on the old version.</li><li><code>COMMIT</code> and <code>ROLLBACK</code> record the transaction's outcome. Readers use that outcome to decide which version they see.</li><li>An ordinary <code>SELECT</code> can read a visible version without waiting for a concurrent update to the row.</li><li>Dead versions can be cleaned up by <code>VACUUM</code>.</li></ul>

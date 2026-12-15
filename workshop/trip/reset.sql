@@ -11,18 +11,18 @@ SELECT current_database() = 'acid_trip' AS in_acid_trip \gset
 SET client_min_messages = warning;
 DROP TABLE IF EXISTS receipts, transfers, accounts;
 
--- Money is always integer cents. CHECK: no account may go negative.
+-- Money is stored as whole dollars for this workshop. CHECK: no account may go negative.
 CREATE TABLE accounts (
   id            int    PRIMARY KEY,
   owner         text   NOT NULL,
-  balance_cents bigint NOT NULL CHECK (balance_cents >= 0)
+  balance       bigint NOT NULL CHECK (balance >= 0)
 );
 
 -- One row per approved ATM withdrawal, identified by request_id.
 CREATE TABLE receipts (
   request_id   text        PRIMARY KEY,
   account_id   int         NOT NULL REFERENCES accounts(id),
-  amount_cents bigint      NOT NULL CHECK (amount_cents > 0),
+  amount       bigint      NOT NULL CHECK (amount > 0),
   created_at   timestamptz NOT NULL DEFAULT now()
 );
 
@@ -31,16 +31,16 @@ CREATE TABLE transfers (
   request_id   text        PRIMARY KEY,
   from_id      int         NOT NULL REFERENCES accounts(id),
   to_id        int         NOT NULL REFERENCES accounts(id),
-  amount_cents bigint      NOT NULL CHECK (amount_cents > 0),
+  amount       bigint      NOT NULL CHECK (amount > 0),
   created_at   timestamptz NOT NULL DEFAULT now()
 );
 
-INSERT INTO accounts VALUES (1, 'You', 10000), (2, 'Jenny', 5000);   -- $100 and $50
+INSERT INTO accounts VALUES (1, 'You', 100), (2, 'Jenny', 50);   -- $100 and $50
 
 RESET client_min_messages;
 \unset QUIET
 \set ECHO :echo_before
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
+SELECT id, owner, balance FROM accounts ORDER BY id;
 \else
 \echo 'reset.sql only runs in the acid_trip database. See README for connection commands.'
 \set ECHO :echo_before

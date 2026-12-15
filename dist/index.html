@@ -32,7 +32,7 @@ cd acid-trip</textarea></div>
 <p>You should see a prompt like <code>Workshop=#</code>. This means you're connected to the practice database using <strong>psql</strong>, PostgreSQL's command-line tool.</p>
 <p>To see the practice tables, type this at the prompt and press Enter:</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code">\dt</pre><textarea hidden>\dt</textarea></div>
-<p>This is a psql command that lists the tables in the current database. You should see three tables for a small pretend bank: <code>accounts</code> holds account balances, <code>transfers</code> records money sent between accounts, and <code>receipts</code> records successful ATM withdrawals. Amounts are stored in cents, so <code>10000</code> means $100.00.</p>
+<p>This is a psql command that lists the tables in the current database. You should see three tables for a small pretend bank: <code>accounts</code> holds account balances, <code>transfers</code> records money sent between accounts, and <code>receipts</code> records successful ATM withdrawals. For simplicity, this workshop stores amounts as whole dollars, so <code>100</code> means $100. In a real application, money is often stored as integer cents or an exact decimal type to avoid floating-point rounding errors.</p>
 <p>In the lessons, you'll run SQL commands against these tables to explore how PostgreSQL handles transactions, concurrent changes, and recovery. The first lesson begins with a transfer between your account and Jenny's. The lessons reset the practice data as needed.</p>
 <p>When you're done, type <code>\q</code> and press Enter to leave the PostgreSQL prompt and return to your regular terminal. The database container keeps running.</p>
 <p>To stop the container, run:</p>

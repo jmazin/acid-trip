@@ -46,23 +46,23 @@
 
 -- [A] Start a transaction and read the balance
 BEGIN;
-SELECT balance_cents FROM accounts WHERE id = 1;
---  balance_cents
--- ---------------
---          10000
+SELECT balance FROM accounts WHERE id = 1;
+--  balance
+-- ---------
+--     100
 
 -- [B] Withdraw $80
 -- B is not in an explicit transaction, so this statement commits on its own.
 
-UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
 
 -- PREDICT: A is still in the same transaction. What balance will it read now?
 
 -- [A] Read the balance again, then end the transaction
-SELECT balance_cents FROM accounts WHERE id = 1;
---  balance_cents
--- ---------------
---           2000
+SELECT balance FROM accounts WHERE id = 1;
+--  balance
+-- ---------
+--      20
 
 COMMIT;
 
@@ -80,22 +80,22 @@ COMMIT;
 
 -- [A] ATM A opens a transaction, reads, calculates
 BEGIN;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM A will write :new_balance
--- → ATM A will write 2000
+-- → ATM A will write 20
 
 -- Here psql plays the application: `\gset` stores the result in a variable,
 -- `\echo` displays it, and `:new_balance` uses it.
 
 -- [B] ATM B opens a transaction, reads, calculates
 BEGIN;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM B will write :new_balance
--- → ATM B will write 2000 (A hasn't written anything yet)
+-- → ATM B will write 20 (A hasn't written anything yet)
 
 -- [A] ATM A writes. This takes a *row lock* on account 1.
-UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;   -- UPDATE 1
-INSERT INTO receipts (request_id, account_id, amount_cents) VALUES ('ATM-A-1', 1, 8000);
+UPDATE accounts SET balance = :new_balance WHERE id = 1;   -- UPDATE 1
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
 
 -- When A updated the row, PostgreSQL automatically took a **row lock**. Another transaction
 -- that wants to change that row **must wait until A commits or rolls back**.
@@ -103,11 +103,11 @@ INSERT INTO receipts (request_id, account_id, amount_cents) VALUES ('ATM-A-1', 1
 -- PREDICT: B now writes. Will it wait? Will it fail when A commits?
 
 -- [B] ⏳ ATM B writes. Blocks: A holds the row lock.
-UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;
+UPDATE accounts SET balance = :new_balance WHERE id = 1;
 
 -- A changed account 1, but A hasn't committed. A might still ROLLBACK, and
 -- then its change would disappear. So Postgres doesn't know yet which
--- version of the row is real: the old 10000, or A's 2000.
+-- version of the row is real: the old 100, or A's 20.
 
 -- If B could change the row now, it might build on a change that's about to
 -- vanish. Postgres won't allow that.
@@ -127,12 +127,12 @@ WHERE datname = current_database() AND pid <> pg_backend_pid();
 COMMIT;
 
 -- [B] ATM B files its receipt and commits too
-INSERT INTO receipts (request_id, account_id, amount_cents) VALUES ('ATM-B-1', 1, 8000);
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-B-1', 1, 80);
 COMMIT;
 
 -- [A] What happened?
-SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
-SELECT count(*), sum(amount_cents) FROM receipts;          -- 2 | 16000
+SELECT balance FROM accounts WHERE id = 1;           -- 20
+SELECT count(*), sum(amount) FROM receipts;          -- 2 | 160
 -- The lock made B wait, but B then wrote the number it had calculated from
 -- the earlier balance, replacing A's update. This is a *lost update*.
 -- That balance was current when B read it, but became
@@ -142,7 +142,7 @@ SELECT count(*), sum(amount_cents) FROM receipts;          -- 2 | 16000
 
 -- Part 3 · Update using the current balance ---------
 
--- What were the ATMs doing? Each read the balance, calculated 2000, and
+-- What were the ATMs doing? Each read the balance, calculated 20, and
 -- stored it in `new_balance` before writing it back. That's a common pattern
 -- in application code: read a value, calculate, then save the result. Here,
 -- though, both calculations used the same $100 balance. B's stored result
@@ -160,21 +160,21 @@ SELECT count(*), sum(amount_cents) FROM receipts;          -- 2 | 16000
 -- the $100 account?
 
 BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000
+UPDATE accounts SET balance = balance - 80
 WHERE id = 1
-RETURNING balance_cents;                                   -- 2000, UPDATE 1
+RETURNING balance;                                   -- 20, UPDATE 1
 
 -- [B] ⏳ ATM B: same statement. Blocks on the row lock.
 BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000
+UPDATE accounts SET balance = balance - 80
 WHERE id = 1
-RETURNING balance_cents;
+RETURNING balance;
 
 -- [A] ATM A files its receipt and commits. B unblocks and gets an error.
-INSERT INTO receipts (request_id, account_id, amount_cents) VALUES ('ATM-A-1', 1, 8000);
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
 COMMIT;
--- B: ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_cents_check"
--- DETAIL:  Failing row contains (1, You, -6000).
+-- B: ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_check"
+-- DETAIL:  Failing row contains (1, You, -60).
 
 -- B's update tries to subtract $80 from the remaining $20. The balance
 -- constraint rejects the negative result, so B's transaction has failed.
@@ -183,8 +183,8 @@ COMMIT;
 ROLLBACK;
 
 -- [A] Correct
-SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
-SELECT count(*), sum(amount_cents) FROM receipts;          -- 1 | 8000
+SELECT balance FROM accounts WHERE id = 1;           -- 20
+SELECT count(*), sum(amount) FROM receipts;          -- 1 | 80
 -- After the wait, PostgreSQL applies B's update to the current $20 balance.
 -- The result would be negative, so the constraint rejects the update.
 
@@ -205,7 +205,7 @@ SELECT count(*), sum(amount_cents) FROM receipts;          -- 1 | 8000
 -- with `SELECT ... FOR UPDATE`. Taking the lock before doing the work is
 -- called *pessimistic locking*.
 -- In Part 2 the lock came at the WRITE, after both ATMs had already read
--- 10000. Here it comes at the READ. B's locking read waits until A is done,
+-- 100. Here it comes at the READ. B's locking read waits until A is done,
 -- then reads the updated balance instead of calculating from the old one.
 --
 -- Catch: only other locking reads and writes wait. A plain `SELECT` still
@@ -217,30 +217,30 @@ SELECT count(*), sum(amount_cents) FROM receipts;          -- 1 | 8000
 
 -- [A] ATM A reads WITH a row lock, then calculates
 BEGIN;
-SELECT balance_cents - 8000 AS new_balance
+SELECT balance - 80 AS new_balance
 FROM accounts WHERE id = 1 FOR UPDATE \gset
 \echo ATM A calculated :new_balance
--- → ATM A calculated 2000
+-- → ATM A calculated 20
 
 -- [B] ⏳ ATM B tries the same locking read. Blocks, before it has read anything.
 BEGIN;
-SELECT balance_cents - 8000 AS new_balance
+SELECT balance - 80 AS new_balance
 FROM accounts WHERE id = 1 FOR UPDATE \gset
 \echo ATM B calculated :new_balance
 
--- [A] ATM A calculated 2000, so write, file the receipt, and commit.
-UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount_cents) VALUES ('ATM-A-1', 1, 8000);
+-- [A] ATM A calculated 20, so write, file the receipt, and commit.
+UPDATE accounts SET balance = :new_balance WHERE id = 1;
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
 COMMIT;
 
 -- [B] B's read has now returned and displays the result.
--- → ATM B calculated -6000
+-- → ATM B calculated -60
 -- The result is negative, so the app declines the withdrawal.
 ROLLBACK;
 
 -- [A] Correct again
-SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
-SELECT count(*), sum(amount_cents) FROM receipts;          -- 1 | 8000
+SELECT balance FROM accounts WHERE id = 1;           -- 20
+SELECT count(*), sum(amount) FROM receipts;          -- 1 | 80
 
 
 -- Part 5 · Repeatable Read and retries -------------------------------------
@@ -271,20 +271,20 @@ SELECT count(*), sum(amount_cents) FROM receipts;          -- 1 | 8000
 
 -- [A] ATM A
 BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM A calculated :new_balance
 
 -- [B] ATM B
 BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM B calculated :new_balance
 
 -- [A] ATM A writes
-UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount_cents) VALUES ('ATM-A-1', 1, 8000);
+UPDATE accounts SET balance = :new_balance WHERE id = 1;
+INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
 
 -- [B] ⏳ ATM B writes. Blocks on the row lock, as before.
-UPDATE accounts SET balance_cents = :new_balance WHERE id = 1;
+UPDATE accounts SET balance = :new_balance WHERE id = 1;
 
 -- [A] ATM A commits. This time B gets an error instead of UPDATE 1:
 COMMIT;
@@ -295,13 +295,13 @@ ROLLBACK;
 
 -- [B] The retry reads the new balance, so it is declined
 BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance_cents - 8000 AS new_balance FROM accounts WHERE id = 1 \gset
+SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 \echo ATM B would write :new_balance
--- → ATM B would write -6000: negative, so the app declines
+-- → ATM B would write -60: negative, so the app declines
 ROLLBACK;
 
 -- [A] Correct
-SELECT balance_cents FROM accounts WHERE id = 1;           -- 2000
+SELECT balance FROM accounts WHERE id = 1;           -- 20
 SELECT count(*) FROM receipts;                             -- 1
 
 -- What to take away ----------------------------------------------------------

@@ -18,10 +18,10 @@
 <p>We'll use <code>docker kill</code> to stop the PostgreSQL container abruptly, then restart it to watch recovery. This simulates a PostgreSQL crash: Docker Desktop and your computer keep running, so it isn't a power failure. The operating system may still have file data cached in memory. The psql sessions disconnect when the container stops.</p>
 <p>See <a href="/02-lost-updates/">lesson 2</a> for how to open sessions A and B, and reconnect after the container restarts.</p></div><section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Set up the shortcuts</h3><p class="note">Run these commands in A. They define shortcuts we'll use in the exercise.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set dirty &#x27;SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(&#x27;&#x27;accounts&#x27;&#x27;) AND relforknumber = 0;&#x27;</span>
-<span class="m">\set has100 &#x27;SELECT position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span>
-<span class="m">\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span></pre><textarea hidden>\set dirty &#x27;SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(&#x27;&#x27;accounts&#x27;&#x27;) AND relforknumber = 0;&#x27;
-\set has100 &#x27;SELECT position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1027000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;
-\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</textarea></div>
+<span class="m">\set has100 &#x27;SELECT position(decode(&#x27;&#x27;6400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;6400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span>
+<span class="m">\set has20 &#x27;SELECT position(decode(&#x27;&#x27;1400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span></pre><textarea hidden>\set dirty &#x27;SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(&#x27;&#x27;accounts&#x27;&#x27;) AND relforknumber = 0;&#x27;
+\set has100 &#x27;SELECT position(decode(&#x27;&#x27;6400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;6400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;
+\set has20 &#x27;SELECT position(decode(&#x27;&#x27;1400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</textarea></div>
 <p class="note">What <code>:dirty</code> shows: Postgres doesn't edit the table's data file directly. It loads the table in 8 KB pages into RAM (the "shared buffers") and changes rows there. A changed page awaiting writeback from shared buffers is called DIRTY. A checkpoint or background process can write it to the operating system.</p>
 <p class="note"><code>pg_buffercache</code> lists pages in PostgreSQL's shared buffers. <code>:dirty</code> narrows that down to the <code>accounts</code> table and prints one row:</p>
 <pre class="out">   page | isdirty
@@ -37,10 +37,10 @@
                 the file through the operating system, skipping Postgres&#x27;s
                 RAM. pg_relation_filepath(&#x27;accounts&#x27;) is the file&#x27;s path,
                 something like base/16384/16390.</pre>
-<p class="note">A file read can be served from the operating system's cache. Finding bytes in the file does not by itself prove they have reached durable storage. The byte search can also find old row versions, not just visible balances.</p>
+<p class="note">A file read can be served from the operating system's cache. Finding bytes in the file does not by itself prove they have reached durable storage. The byte search can also match old row versions or other page data, not just visible balances.</p>
 <p class="note">A balance is a bigint: 8 bytes, stored lowest byte first. So they search for these bytes:</p>
-<pre class="out">  :has100   10000 = 0x2710  →  10 27 00 00 00 00 00 00
-  :has20     2000 = 0x07D0  →  d0 07 00 00 00 00 00 00</pre></section>
+<pre class="out">  :has100   100 = 0x64  →  64 00 00 00 00 00 00 00
+  :has20     20 = 0x14  →  14 00 00 00 00 00 00 00</pre></section>
 <h2 class="part">Part 1 · Where does a committed withdrawal go?</h2>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
 <div class="predict"><b>Predict</b><p><code>reset.sql</code> just created the <code>accounts</code> table and inserted your $100. Can the bytes for your $100 be read from the table's data file yet?</p></div></section>
@@ -66,14 +66,14 @@
   pg_current_wal_flush_lsn()   how far the WAL is safely on disk</pre>
 <p class="note">The flush LSN marks how far PostgreSQL has flushed the WAL. If a record ends at or before that position, the whole record has been flushed.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Withdraw $80, note the transaction's ID, and commit</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80
 <span class="k">WHERE</span> id = 1
-<span class="k">RETURNING</span> balance_cents;                                   <span class="x">-- 2000</span>
+<span class="k">RETURNING</span> balance;                                   <span class="x">-- 20</span>
 <span class="k">SELECT</span> pg_current_xact_id() <span class="k">AS</span> xid \gset
 <span class="m">\echo :xid</span></pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000
+UPDATE accounts SET balance = balance - 80
 WHERE id = 1
-RETURNING balance_cents;                                   -- 2000
+RETURNING balance;                                   -- 20
 SELECT pg_current_xact_id() AS xid \gset
 \echo :xid</textarea></div>
 <pre class="out">→ a number, like 1790</pre>
@@ -94,11 +94,11 @@ WHERE xid = :&#x27;xid&#x27;::xid;</textarea></div>
   0/41D29D48 | 1790 | Transaction | COMMIT      | t</pre>
 <p class="note">These two records have the same transaction ID. <code>Heap | HOT_UPDATE</code> records the change to the row; <code>Transaction | COMMIT</code> records the commit. The change was logged first, and <code>COMMIT</code> returned after its record was flushed. In Part 3, one of these records will be missing.</p>
 <p class="note"><code>rmgr</code> means resource manager: the part of PostgreSQL responsible for the record. <code>HOT_UPDATE</code> is a type of update that can avoid updating indexes. This small example will usually produce one because the balance isn't indexed.</p></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check the balance PostgreSQL shows</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
-<pre class="out"> id | owner | balance_cents
-----+-------+---------------
-  1 | You   |          2000
-  2 | Jenny |          5000</pre>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check the balance PostgreSQL shows</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance
+----+-------+---------
+  1 | You   |      20
+  2 | Jenny |      50</pre>
 <p class="note">The committed $20 balance is visible to queries. Now let's see whether its bytes can also be found in the shared buffer and in the data file.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Is the $20 in the table's data file?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:has20</span></pre><textarea hidden>:has20</textarea></div>
 <pre class="out"> in_ram | in_data_file
@@ -122,31 +122,31 @@ checkpoint complete: wrote 42 buffers (0.3%); … lsn=0/…, redo lsn=0/…
 database system is ready to accept connections</pre>
 <p class="note">The <code>redo starts at</code> and <code>redo done at</code> lines show recovery replaying WAL records. The end-of-recovery checkpoint writes recovered pages before PostgreSQL accepts connections. Log messages and positions may vary.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reconnect as A, then set up the balance shortcut again</h3><p class="note">Use the command for A in lesson 2. The old psql session disconnected, so the shortcut needs to be defined again in this new session.</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span></pre><textarea hidden>\set has20 &#x27;SELECT position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;d007000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</textarea></div></section>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set has20 &#x27;SELECT position(decode(&#x27;&#x27;1400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</span></pre><textarea hidden>\set has20 &#x27;SELECT position(decode(&#x27;&#x27;1400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) &gt; 0 AS in_ram, position(decode(&#x27;&#x27;1400000000000000&#x27;&#x27;, &#x27;&#x27;hex&#x27;&#x27;) IN pg_read_binary_file(pg_relation_filepath(&#x27;&#x27;accounts&#x27;&#x27;))) &gt; 0 AS in_data_file;&#x27;</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look for the $20 balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:has20</span></pre><textarea hidden>:has20</textarea></div>
 <pre class="out"> in_ram | in_data_file
 --------+--------------
  t      | t</pre>
 <p class="note">The $20 bytes can now be read from the data file. Recovery replayed any necessary WAL and ran a checkpoint before accepting connections.</p></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check the balances PostgreSQL shows now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 2000, Jenny 5000</span></pre><textarea hidden>SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 2000, Jenny 5000</textarea></div>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check the balances PostgreSQL shows now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 20, Jenny 50</span></pre><textarea hidden>SELECT owner, balance FROM accounts ORDER BY id;     -- You 20, Jenny 50</textarea></div>
 <p class="note">The committed withdrawal survived the crash. Recovery found its WAL records and brought the data file up to date. The SELECT shows the current balances, even if the raw page also contains bytes from an older version.</p></section>
 <h2 class="part">Part 3 · Crash BEFORE COMMIT</h2>
 <p class="note">psql variables vanish when the server dies, so we save the numbers we need to files in /tmp, which survives a restart. \g FILE writes a query's result to a file, and \set NAME <code>cat FILE</code> reads it back.</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Save where the WAL is now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/trip_lsn</pre><textarea hidden>SELECT pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/trip_lsn</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Start a withdrawal and save its transaction ID. Don't commit.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80
 <span class="k">WHERE</span> id = 1
-<span class="k">RETURNING</span> balance_cents;                                   <span class="x">-- 2000</span>
+<span class="k">RETURNING</span> balance;                                   <span class="x">-- 20</span>
 <span class="k">SELECT</span> pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 <span class="m">\! cat /tmp/trip_xid</span></pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000
+UPDATE accounts SET balance = balance - 80
 WHERE id = 1
-RETURNING balance_cents;                                   -- 2000
+RETURNING balance;                                   -- 20
 SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 \! cat /tmp/trip_xid</textarea></div>
 <pre class="out">→ a number, like 1813: this transaction&#x27;s xid, as in Part 1.</pre></section>
-<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Meanwhile Jenny is paid $10, committed</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 1000 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 1000 WHERE id = 2;</textarea></div>
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Meanwhile Jenny is paid $10, committed</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance + 10 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance = balance + 10 WHERE id = 2;</textarea></div>
 <p class="note">There's only one WAL for the whole server. B's <code>COMMIT</code> flushed it to disk, and that took A's <code>UPDATE</code> record along too. So A's uncommitted change is now on disk, in the WAL.</p>
 <div class="predict"><b>Predict</b><p>We crash PostgreSQL. A's change is in the WAL. Does it count? What are the two balances after the restart?</p></div></section>
 <section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash and restart</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill acid-trip
@@ -159,7 +159,7 @@ docker start acid-trip</textarea></div></section>
 \echo :lsn :xid</textarea></div>
 <pre class="out">→ something like 0/41D2A1B0 1813</pre>
 <p class="note">If <code>xid</code> has a <code>SELECT</code> glued onto it, the lines got joined when you pasted: <code>\set</code> reads to the end of its line and joins everything it finds. Run the two <code>\set</code> lines again, one at a time.</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 10000, Jenny 6000</span></pre><textarea hidden>SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 10000, Jenny 6000</textarea></div>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 100, Jenny 60</span></pre><textarea hidden>SELECT owner, balance FROM accounts ORDER BY id;     -- You 100, Jenny 60</textarea></div>
 <p class="note">Your withdrawal is gone. Jenny's $10 survived.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>But A's change WAS in the WAL. Here's every record stamped with A's xid:</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> start_lsn, xid, resource_manager <span class="k">AS</span> rmgr, record_type
 <span class="k">FROM</span> pg_get_wal_records_info(<span class="m">:&#x27;lsn&#x27;</span>, pg_current_wal_insert_lsn())

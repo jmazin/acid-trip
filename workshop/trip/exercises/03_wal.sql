@@ -36,8 +36,8 @@
 -- Run these commands in A. They define shortcuts we'll use in the exercise.
 
 \set dirty 'SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(''accounts'') AND relforknumber = 0;'
-\set has100 'SELECT position(decode(''1027000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''1027000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
-\set has20 'SELECT position(decode(''d007000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''d007000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
+\set has100 'SELECT position(decode(''6400000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''6400000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
+\set has20 'SELECT position(decode(''1400000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''1400000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
 
 -- What `:dirty` shows:
 -- Postgres doesn't edit the table's data file directly. It loads the table
@@ -69,13 +69,14 @@
 
 -- A file read can be served from the operating system's cache. Finding bytes
 -- in the file does not by itself prove they have reached durable storage.
--- The byte search can also find old row versions, not just visible balances.
+-- The byte search can also match old row versions or other page data,
+-- not just visible balances.
 
 -- A balance is a bigint: 8 bytes, stored lowest byte first. So they search
 -- for these bytes:
 
---   :has100   10000 = 0x2710  →  10 27 00 00 00 00 00 00
---   :has20     2000 = 0x07D0  →  d0 07 00 00 00 00 00 00
+--   :has100   100 = 0x64  →  64 00 00 00 00 00 00 00
+--   :has20     20 = 0x14  →  14 00 00 00 00 00 00 00
 
 
 -- Part 1 · Where does a committed withdrawal go? -----------------------------
@@ -138,9 +139,9 @@ SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 
 -- [A] Withdraw $80, note the transaction's ID, and commit
 BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000
+UPDATE accounts SET balance = balance - 80
 WHERE id = 1
-RETURNING balance_cents;                                   -- 2000
+RETURNING balance;                                   -- 20
 SELECT pg_current_xact_id() AS xid \gset
 \echo :xid
 -- → a number, like 1790
@@ -176,11 +177,11 @@ WHERE xid = :'xid'::xid;
 -- This small example will usually produce one because the balance isn't indexed.
 
 -- [A] Check the balance PostgreSQL shows
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |          2000
---   2 | Jenny |          5000
+SELECT id, owner, balance FROM accounts ORDER BY id;
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |      20
+--   2 | Jenny |      50
 
 -- The committed $20 balance is visible to queries. Now let's see whether its
 -- bytes can also be found in the shared buffer and in the data file.
@@ -227,7 +228,7 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 -- Use the command for A in lesson 2. The old psql session disconnected, so
 -- the shortcut needs to be defined again in this new session.
 
-\set has20 'SELECT position(decode(''d007000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''d007000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
+\set has20 'SELECT position(decode(''1400000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''1400000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
 
 -- [A] Look for the $20 balance
 :has20
@@ -239,7 +240,7 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 -- necessary WAL and ran a checkpoint before accepting connections.
 
 -- [A] Check the balances PostgreSQL shows now
-SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 2000, Jenny 5000
+SELECT owner, balance FROM accounts ORDER BY id;     -- You 20, Jenny 50
 -- The committed withdrawal survived the crash. Recovery found its WAL records
 -- and brought the data file up to date. The SELECT shows the current balances,
 -- even if the raw page also contains bytes from an older version.
@@ -259,15 +260,15 @@ SELECT pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/tri
 
 -- [A] Start a withdrawal and save its transaction ID. Don't commit.
 BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000
+UPDATE accounts SET balance = balance - 80
 WHERE id = 1
-RETURNING balance_cents;                                   -- 2000
+RETURNING balance;                                   -- 20
 SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 \! cat /tmp/trip_xid
 -- → a number, like 1813: this transaction's xid, as in Part 1.
 
 -- [B] Meanwhile Jenny is paid $10, committed
-UPDATE accounts SET balance_cents = balance_cents + 1000 WHERE id = 2;
+UPDATE accounts SET balance = balance + 10 WHERE id = 2;
 -- There's only one WAL for the whole server. B's `COMMIT` flushed it to disk,
 -- and that took A's `UPDATE` record along too. So A's uncommitted change is
 -- now on disk, in the WAL.
@@ -289,7 +290,7 @@ UPDATE accounts SET balance_cents = balance_cents + 1000 WHERE id = 2;
 -- `\set` reads to the end of its line and joins everything it finds. Run the
 -- two `\set` lines again, one at a time.
 
-SELECT owner, balance_cents FROM accounts ORDER BY id;     -- You 10000, Jenny 6000
+SELECT owner, balance FROM accounts ORDER BY id;     -- You 100, Jenny 60
 -- Your withdrawal is gone. Jenny's $10 survived.
 
 -- [A] But A's change WAS in the WAL. Here's every record stamped with A's xid:

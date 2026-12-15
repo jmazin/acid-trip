@@ -97,12 +97,12 @@ button{border-radius:4px}:focus-visible{outline-color:#37728c}
 const done = await db.query("SELECT 1 FROM transfers WHERE request_id = $1", [requestId]);
 if (done.rows.length) { await db.query("ROLLBACK"); return "Already sent"; }
 const debit = await db.query(
-  "UPDATE accounts SET balance_cents = balance_cents - $1 WHERE id = $2 AND balance_cents >= $1",
-  [cents, fromId]);
+  "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND balance >= $1",
+  [dollars, fromId]);
 if (debit.rowCount === 0) { await db.query("ROLLBACK"); return "Insufficient funds"; }
-await db.query("UPDATE accounts SET balance_cents = balance_cents + $1 WHERE id = $2", [cents, toId]);
-await db.query("INSERT INTO transfers (request_id, from_id, to_id, amount_cents) VALUES ($1, $2, $3, $4)",
-  [requestId, fromId, toId, cents]);
+await db.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [dollars, toId]);
+await db.query("INSERT INTO transfers (request_id, from_id, to_id, amount) VALUES ($1, $2, $3, $4)",
+  [requestId, fromId, toId, dollars]);
 await db.query("COMMIT");   // returns only after the COMMIT record is flushed to disk
 return "Sent";</pre>
 </details>

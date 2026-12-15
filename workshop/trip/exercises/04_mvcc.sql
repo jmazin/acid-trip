@@ -54,21 +54,21 @@
 
 -- [A] Start a withdrawal. Don't commit.
 BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
-SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;
---  ctid  | xmin | xmax | balance_cents
--- -------+------+------+---------------
--- (0,3) |  745 |    0 |          2000
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
+--  ctid  | xmin | xmax | balance
+-- -------+------+------+---------
+-- (0,3) |  745 |    0 |      20
 
 -- A sees its own new version: slot 3, created by A (xid 745).
 
 -- PREDICT: B reads the same row now. Does it wait? What does it see?
 
 -- [B] Read the balance
-SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;
---  ctid  | xmin | xmax | balance_cents
--- -------+------+------+---------------
--- (0,1) |  740 |  745 |         10000
+SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
+--  ctid  | xmin | xmax | balance
+-- -------+------+------+---------
+-- (0,1) |  740 |  745 |     100
 
 -- B doesn't wait, and it gets a DIFFERENT version: slot 1, the original.
 -- Its `xmax` says "replaced by 745", but 745 hasn't committed, so for B this
@@ -94,10 +94,10 @@ SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;
 COMMIT;
 
 -- [B] Read again
-SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;
---  ctid  | xmin | xmax | balance_cents
--- -------+------+------+---------------
--- (0,3) |  745 |    0 |          2000
+SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
+--  ctid  | xmin | xmax | balance
+-- -------+------+------+---------
+-- (0,3) |  745 |    0 |      20
 
 -- 745 committed, so now B sees slot 3.
 
@@ -129,7 +129,7 @@ VACUUM accounts;
 
 -- [A] Update and roll back
 BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 1000 WHERE id = 1;
+UPDATE accounts SET balance = balance - 10 WHERE id = 1;
 SELECT pg_current_xact_id() AS xid \gset
 ROLLBACK;
 :page
@@ -145,10 +145,10 @@ SELECT pg_xact_status(:'xid'::xid8);        -- aborted
 -- aborted never existed, as far as they're concerned. `VACUUM` removes it
 -- later.
 
-SELECT ctid, xmin, xmax, balance_cents FROM accounts WHERE id = 1;
---  ctid  | xmin | xmax | balance_cents
--- -------+------+------+---------------
--- (0,3) |  745 |  748 |          2000
+SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
+--  ctid  | xmin | xmax | balance
+-- -------+------+------+---------
+-- (0,3) |  745 |  748 |      20
 
 -- You still see slot 3, even though its `xmax` says 748. 748 aborted, so
 -- that `xmax` doesn't count.

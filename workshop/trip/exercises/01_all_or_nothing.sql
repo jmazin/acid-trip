@@ -21,35 +21,35 @@
 -- the practice tables to their starting state and displays the `accounts` table.
 
 \i workshop/trip/reset.sql
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |         10000
---   2 | Jenny |          5000
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |     100
+--   2 | Jenny |      50
 
 -- [psql] Inspect the accounts table
 -- The table has a rule that prevents balances from going below zero.
 
 \d accounts
 
--- Under "Check constraints", find `CHECK (balance_cents >= 0)`. If the
+-- Under "Check constraints", find `CHECK (balance >= 0)`. If the
 -- output opens in a pager, press `q` to return to the PostgreSQL prompt.
 
 -- PREDICT: you have $100 and Jenny has $50. What happens to your balance?
 
 -- [SQL] Charge the fee
-UPDATE accounts SET balance_cents = balance_cents - 6000;
--- ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_cents_check"
--- DETAIL:  Failing row contains (2, Jenny, -1000).
+UPDATE accounts SET balance = balance - 60;
+-- ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_check"
+-- DETAIL:  Failing row contains (2, Jenny, -10).
 
 -- There is no `WHERE` clause, so the statement attempts to charge every
--- account. Jenny's new balance would be -1000, which breaks the rule.
+-- account. Jenny's new balance would be -10, which breaks the rule.
 
 -- [SQL] Look at the balances
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |         10000
---   2 | Jenny |          5000
+SELECT id, owner, balance FROM accounts ORDER BY id;
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |     100
+--   2 | Jenny |      50
 
 -- Your balance is unchanged too. **A single statement is all-or-nothing**:
 -- when the fee fails for Jenny, none of the statement's changes are saved.
@@ -72,18 +72,18 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 -- PREDICT: the withdrawal will fail. What happens if we still run the deposit?
 
 -- [SQL] Try the transfer and look at the balances
-UPDATE accounts SET balance_cents = balance_cents - 15000 WHERE id = 1;
-UPDATE accounts SET balance_cents = balance_cents + 15000 WHERE id = 2;
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
--- ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_cents_check"
--- DETAIL:  Failing row contains (1, You, -5000).
+UPDATE accounts SET balance = balance - 150 WHERE id = 1;
+UPDATE accounts SET balance = balance + 150 WHERE id = 2;
+SELECT id, owner, balance FROM accounts ORDER BY id;
+-- ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_check"
+-- DETAIL:  Failing row contains (1, You, -50).
 -- UPDATE 1
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |         10000  ← withdrawal failed
---   2 | Jenny |         20000  ← deposit succeeded
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |     100  ← withdrawal failed
+--   2 | Jenny |     200  ← deposit succeeded
 
--- The constraint rejects the withdrawal because your balance would be -5000.
+-- The constraint rejects the withdrawal because your balance would be -50.
 -- The failed withdrawal didn't stop the next statement. Each ran in its own
 -- transaction, so Jenny received $150 even though it never left your account.
 
@@ -104,15 +104,15 @@ BEGIN;
 -- Your prompt changes to `Workshop*=#`. The `*` means a transaction is open.
 
 -- [SQL] Withdraw $80 and deposit it into Jenny's account
-UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
-UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 2;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
+UPDATE accounts SET balance = balance + 80 WHERE id = 2;
 
 -- [SQL] Look at the balances in this connection
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |          2000
---   2 | Jenny |         13000
+SELECT id, owner, balance FROM accounts ORDER BY id;
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |      20
+--   2 | Jenny |     130
 
 -- This connection sees the changes, but we haven't committed them yet. Leave
 -- this transaction open and open another terminal window or tab in the project
@@ -127,11 +127,11 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 -- [SQL] Look from the second connection
 -- PREDICT: what balances will the second connection see?
 
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |         10000
---   2 | Jenny |          5000
+SELECT id, owner, balance FROM accounts ORDER BY id;
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |     100
+--   2 | Jenny |      50
 
 -- The second connection sees the original balances because the transfer hasn't
 -- been committed. PostgreSQL uses **multiversion concurrency control (MVCC)**
@@ -145,11 +145,11 @@ COMMIT;
 -- Both statements succeeded, so `COMMIT` saved their changes together.
 
 -- [SQL] Look again from the second connection
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |          2000
---   2 | Jenny |         13000
+SELECT id, owner, balance FROM accounts ORDER BY id;
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |      20
+--   2 | Jenny |     130
 
 -- Now the second connection sees the committed transfer. Continue in the first
 -- connection for the rest of this lesson.
@@ -163,16 +163,16 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 
 -- [SQL] Start a transaction and try to withdraw $150
 BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 15000 WHERE id = 1;
--- ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_cents_check"
--- DETAIL:  Failing row contains (1, You, -5000).
+UPDATE accounts SET balance = balance - 150 WHERE id = 1;
+-- ERROR:  new row for relation "accounts" violates check constraint "accounts_balance_check"
+-- DETAIL:  Failing row contains (1, You, -50).
 
 -- Your prompt changes to `Workshop!=#`. The `!` means the transaction failed.
 
 -- PREDICT: if we try the deposit now, will PostgreSQL run it?
 
 -- [SQL] Try the deposit anyway
-UPDATE accounts SET balance_cents = balance_cents + 15000 WHERE id = 2;
+UPDATE accounts SET balance = balance + 150 WHERE id = 2;
 -- ERROR:  current transaction is aborted, commands ignored until end of transaction block
 
 -- The error aborted the transaction, so PostgreSQL rejects the deposit.
@@ -188,11 +188,11 @@ COMMIT;
 -- after the error rather than trying to commit, which we'll see next.
 
 -- [SQL] Look at the balances
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |         10000
---   2 | Jenny |          5000
+SELECT id, owner, balance FROM accounts ORDER BY id;
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |     100
+--   2 | Jenny |      50
 
 -- Neither balance changed. The transaction stopped the failed withdrawal and
 -- the deposit from leaving the accounts in an inconsistent state.
@@ -208,9 +208,9 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 
 -- [SQL] Try the transfer with a typo
 BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;
 -- `UPDATE 1`
-UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;
+UPDATE accounts SET balance = balance + 80 WHERE id = 99;
 -- `UPDATE 0` ← that's wrong: Jenny's account didn't change. Don't commit.
 
 -- `UPDATE 0` is not an error. If we committed now, the withdrawal would be
@@ -218,19 +218,19 @@ UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;
 -- result and choose to roll back.
 
 -- [SQL] Look before deciding
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |          2000  ← visible in this transaction
---   2 | Jenny |          5000
+SELECT id, owner, balance FROM accounts ORDER BY id;
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |      20  ← visible in this transaction
+--   2 | Jenny |      50
 
 -- [SQL] Roll back the transfer
 ROLLBACK;
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;
---  id | owner | balance_cents
--- ----+-------+---------------
---   1 | You   |         10000  ← back
---   2 | Jenny |          5000
+SELECT id, owner, balance FROM accounts ORDER BY id;
+--  id | owner | balance
+-- ----+-------+---------
+--   1 | You   |     100  ← back
+--   2 | Jenny |      50
 
 -- Real app code does exactly this: **check the row count, ROLLBACK if it's off.**
 
@@ -242,13 +242,13 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;
 --     await client.query("BEGIN");
 --
 --     const debit = await client.query(
---       "UPDATE accounts SET balance_cents = balance_cents - $1 WHERE id = $2",
---       [cents, fromId]);
+--       "UPDATE accounts SET balance = balance - $1 WHERE id = $2",
+--       [dollars, fromId]);
 --     if (debit.rowCount !== 1) throw new Error(`No account ${fromId}`);
 --
 --     const credit = await client.query(
---       "UPDATE accounts SET balance_cents = balance_cents + $1 WHERE id = $2",
---       [cents, toId]);
+--       "UPDATE accounts SET balance = balance + $1 WHERE id = $2",
+--       [dollars, toId]);
 --     if (credit.rowCount !== 1) throw new Error(`No account ${toId}`);  // ← UPDATE 0
 --
 --     await client.query("COMMIT");
