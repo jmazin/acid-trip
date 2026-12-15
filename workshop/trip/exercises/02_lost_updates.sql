@@ -96,13 +96,13 @@ SELECT balance - 80 AS new_balance FROM accounts WHERE id = 1 \gset
 UPDATE accounts SET balance = :new_balance WHERE id = 1;   -- UPDATE 1
 INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
 
--- When A updated the row, PostgreSQL automatically took a **row lock**. Another transaction
--- that wants to change that row **must wait until A commits or rolls back**.
-
 -- PREDICT: B now writes. Will it wait? Will it fail when A commits?
 
 -- [B] ⏳ ATM B writes. Blocks: A holds the row lock.
 UPDATE accounts SET balance = :new_balance WHERE id = 1;
+
+-- When A updated the row, PostgreSQL automatically took a **row lock**. Another transaction
+-- that wants to change that row **must wait until A commits or rolls back**.
 
 -- A changed account 1, but A hasn't committed. A might still ROLLBACK, and
 -- then its change would disappear. So Postgres doesn't know yet which
