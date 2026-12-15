@@ -2,7 +2,7 @@
 -- Exercise 2 · Lost updates: when BEGIN and COMMIT aren't enough
 -- ============================================================================
 -- Terminals: A and B (ATM A and ATM B).   Time: 15 min.   Level: introductory.
--- The problem: your account has $100. Two ATMs each withdraw $80. The app
+-- Your account has $100. Two ATMs each withdraw $80. The app
 -- reads the balance, works out the new balance in application code, and
 -- writes that number back. Each ATM also files a receipt.
 --

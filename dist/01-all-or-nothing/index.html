@@ -4,118 +4,118 @@
 <body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip</a>
 <span><a href="/">Lessons</a><a href="/transfer/">Transfer simulation</a></span></nav></header>
 <div class="wrap"><aside><h4>Lessons</h4><ol class="lessons"><li class="on"><a href="/01-all-or-nothing/"><span class="n">01</span>All or nothing</a></li><li><a href="/02-lost-updates/"><span class="n">02</span>Lost updates: when BEGIN and COMMIT aren&#x27;t enough</a></li><li><a href="/03-wal/"><span class="n">03</span>The write-ahead log and crash recovery</a></li><li><a href="/04-mvcc/"><span class="n">04</span>MVCC: one row, several versions</a></li></ol></aside>
-<main><p class="kicker">Lesson 01</p><h1>All or nothing</h1><div class="intro"><p>You send Jenny $80. That means taking $80 out of your account and putting $80 into hers. If the first happens and the second doesn't, the money is gone. How do we make the two changes happen together, or not at all?</p>
-<p>Money is stored in cents: 10000 is $100.00, and 2000 is $20.00.</p>
-<p>If you haven't connected to PostgreSQL yet, follow the setup and connection instructions on the <a href="/">start page</a> or in the README.</p></div><h2 class="part">Part 1 · You're already using transactions</h2>
-<section class="step t-psql"><h3>Reset the bank</h3><p class="note">The psql command <code>\i</code> runs the SQL in a file. Here, <code>reset.sql</code> restores the practice tables to their starting state, then displays the <code>accounts</code> table so we can see the starting balances.</p>
+<main><p class="kicker">Lesson 01</p><h1>All or nothing</h1><div class="intro"><p>Transferring money between accounts means taking money out of one account and putting it into another. If the first happens and the second doesn't, the money is gone. How do we make the two changes happen together, or not at all?</p>
+<p>If you haven't connected to PostgreSQL yet, follow the setup instructions on the <a href="/">start page</a>.</p></div><h2 class="part">Part 1 · One statement is already a transaction</h2>
+<p class="note">We'll first see how PostgreSQL handles a single statement. The bank will charge each account a $60 fee.</p>
+<section class="step t-psql"><h3>Reset the bank</h3><p class="note">The psql command <code>\i</code> runs the SQL in a file. Here, <code>reset.sql</code> restores the practice tables to their starting state and displays the <code>accounts</code> table.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
 <pre class="out"> id | owner | balance_cents
 ----+-------+---------------
   1 | You   |         10000
-  2 | Jenny |          5000</pre>
-<p class="note">The accounts table has a rule that prevents balances from going below zero. Let's ask PostgreSQL to show us the rule before trying an update.</p></section>
-<section class="step t-psql"><h3>Inspect the accounts table</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\d accounts</span></pre><textarea hidden>\d accounts</textarea></div>
-<p class="note">This shows the table's columns and rules. Under "Check constraints", find <code>CHECK (balance_cents &gt;= 0)</code>: it requires every balance to be zero or more. If the output opens in a pager, press <code>q</code> to return to the psql prompt.</p>
-<div class="predict"><b>Predict</b><p>The bank charges everyone a $60 fee in one statement. You have $100, Jenny has $50. What happens to your balance?</p></div></section>
+  2 | Jenny |          5000</pre></section>
+<section class="step t-psql"><h3>Inspect the accounts table</h3><p class="note">The table has a rule that prevents balances from going below zero.</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\d accounts</span></pre><textarea hidden>\d accounts</textarea></div>
+<p class="note">Under "Check constraints", find <code>CHECK (balance_cents &gt;= 0)</code>. If the output opens in a pager, press <code>q</code> to return to the PostgreSQL prompt.</p>
+<div class="predict"><b>Predict</b><p>You have $100 and Jenny has $50. What happens to your balance?</p></div></section>
 <section class="step t-sql"><h3>Charge the fee</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 6000;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents - 6000;</textarea></div>
 <pre class="out">ERROR:  new row for relation &quot;accounts&quot; violates check constraint &quot;accounts_balance_cents_check&quot;
 DETAIL:  Failing row contains (2, Jenny, -1000).</pre>
-<p class="note">There is no <code>WHERE</code> clause, so this statement attempts to charge every account. The <code>DETAIL</code> line shows why it failed: Jenny's new balance would be -1000, which breaks the rule against negative balances.</p></section>
-<section class="step t-sql"><h3>Look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
-<pre class="out"> id | owner | balance_cents
-----+-------+---------------
-  1 | You   |         10000  ← your $60 never came out
-  2 | Jenny |          5000</pre>
-<p class="note">Your balance is unchanged too. By default, PostgreSQL runs <strong>each statement as its own transaction</strong>. That's why the fee was all-or-nothing.</p>
-<p class="note"><strong>Note:</strong> If the bank wanted to charge only accounts that can afford the fee, it could add <code>WHERE balance_cents &gt;= 6000</code>. That would charge your account and skip Jenny's.</p></section>
-<h2 class="part">Part 2 · A transfer is two statements</h2>
-<p class="note">Now we'll try a transfer using two separate statements: one withdraws $80 from your account, and the other deposits it into Jenny's. The deposit has a typo: it uses account 99, which doesn't exist.</p>
-<section class="step t-sql"><h3>Send Jenny $80, with a typo in her account number</h3><div class="predict"><b>Predict</b><p>What will happen to your balance and Jenny's when the deposit uses an account number that doesn't exist?</p></div>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
-<p class="note"><code>UPDATE 1</code></p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;</textarea></div>
-<p class="note"><code>UPDATE 0</code> ← no error. Nothing matched, and Postgres is fine with that.</p></section>
-<section class="step t-sql"><h3>Look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
-<pre class="out"> id | owner | balance_cents
-----+-------+---------------
-  1 | You   |          2000  ← $80 gone
-  2 | Jenny |          5000  ← never arrived</pre>
-<p class="note">Each statement was its own transaction. The first change was saved before the second statement ran. We need a way to group them.</p></section>
-<h2 class="part">Part 3 · BEGIN, COMMIT, and ROLLBACK: group statements and choose what happens</h2>
-<p class="note"><code>BEGIN</code> starts a transaction so the statements that follow are grouped together. <code>ROLLBACK</code> cancels their changes; <code>COMMIT</code> saves them together. Let's try each one.</p>
-<section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
-<section class="step t-sql"><h3>Start a transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;</pre><textarea hidden>BEGIN;</textarea></div>
-<p class="note">Your prompt changes: =*#  (the * means "inside a transaction")</p></section>
-<section class="step t-sql"><h3>Withdraw $80, and look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;
-<span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
-<pre class="out"> id | owner | balance_cents
-----+-------+---------------
-  1 | You   |          2000
-  2 | Jenny |          5000</pre>
-<div class="predict"><b>Predict</b><p>We change our mind and ROLLBACK. What's the balance?</p></div></section>
-<section class="step t-sql"><h3>Change your mind</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;</pre><textarea hidden>ROLLBACK;</textarea></div>
-<p class="note">Your prompt changes back to <code>Workshop=#</code>: the transaction has ended.</p></section>
-<section class="step t-sql"><h3>Check the balances</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<p class="note">There is no <code>WHERE</code> clause, so the statement attempts to charge every account. Jenny's new balance would be -1000, which breaks the rule.</p></section>
+<section class="step t-sql"><h3>Look at the balances</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
 <pre class="out"> id | owner | balance_cents
 ----+-------+---------------
   1 | You   |         10000
   2 | Jenny |          5000</pre>
-<p class="note">Everything since <code>BEGIN</code> is undone.</p></section>
-<section class="step t-sql"><h3>Same again, but this time make it stick</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;
-<span class="k">COMMIT</span>;
-<span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
-COMMIT;
+<p class="note">Your balance is unchanged too. <strong>A single statement is all-or-nothing</strong>: when the fee fails for Jenny, none of the statement's changes are saved.</p>
+<p class="note">By default, PostgreSQL runs each statement as its own transaction. The fee was one statement, so all its changes happened together or not at all. A transfer takes two statements. What happens if one of them fails?</p></section>
+<h2 class="part">Part 2 · What if the withdrawal fails?</h2>
+<p class="note">Let's try to send Jenny $150 using two statements: one withdraws the money from your account, and the other deposits it into hers. You don't have enough to cover the withdrawal, but we'll still run the deposit to see what happens if the app doesn't stop when the first statement fails.</p>
+<section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
+<div class="predict"><b>Predict</b><p>The withdrawal will fail. What happens if we still run the deposit?</p></div></section>
+<section class="step t-sql"><h3>Try the transfer and look at the balances</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 15000 <span class="k">WHERE</span> id = 1;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 15000 <span class="k">WHERE</span> id = 2;
+<span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents - 15000 WHERE id = 1;
+UPDATE accounts SET balance_cents = balance_cents + 15000 WHERE id = 2;
 SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<pre class="out">ERROR:  new row for relation &quot;accounts&quot; violates check constraint &quot;accounts_balance_cents_check&quot;
+DETAIL:  Failing row contains (1, You, -5000).
+UPDATE 1
+ id | owner | balance_cents
+----+-------+---------------
+  1 | You   |         10000  ← withdrawal failed
+  2 | Jenny |         20000  ← deposit succeeded</pre>
+<p class="note">The constraint rejects the withdrawal because your balance would be -5000. The failed withdrawal didn't stop the next statement. Each ran in its own transaction, so Jenny received $150 even though it never left your account.</p></section>
+<h2 class="part">Part 3 · Group the transfer with BEGIN and COMMIT</h2>
+<p class="note">We can group both transfer statements in one transaction. <a href="https://www.postgresql.org/docs/17/sql-begin.html"><code>BEGIN</code></a> starts it; <a href="https://www.postgresql.org/docs/17/sql-commit.html"><code>COMMIT</code></a> saves its changes together. <a href="https://www.postgresql.org/docs/17/sql-rollback.html"><code>ROLLBACK</code></a> cancels them instead.</p>
+<section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
+<section class="step t-sql"><h3>Start a transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;</pre><textarea hidden>BEGIN;</textarea></div>
+<p class="note">Your prompt changes to <code>Workshop*=#</code>. The <code>*</code> means a transaction is open.</p></section>
+<section class="step t-sql"><h3>Withdraw $80 and deposit it into Jenny's account</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
+UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 2;</textarea></div></section>
+<section class="step t-sql"><h3>Look at the balances in this connection</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
 <pre class="out"> id | owner | balance_cents
 ----+-------+---------------
   1 | You   |          2000
-  2 | Jenny |          5000</pre>
-<p class="note"><strong>BEGIN opens the group. COMMIT keeps everything in it. ROLLBACK throws everything in it away.</strong></p></section>
-<h2 class="part">Part 4 · Wrap the transfer. Does that fix it?</h2>
-<p class="note">Let's try the same transfer with the wrong account number again. This time, we'll put both updates inside a transaction, then commit it. Watch what PostgreSQL reports for each update.</p>
-<section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
-<section class="step t-sql"><h3>Try the same typo inside a transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
-<p class="note"><code>UPDATE 1</code></p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;</textarea></div>
-<p class="note"><code>UPDATE 0</code></p>
-<div class="predict"><b>Predict</b><p>The withdrawal updated one row, but the deposit updated none. If we COMMIT now, will the withdrawal be saved or rolled back?</p></div></section>
-<section class="step t-sql"><h3>Commit and look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;
-<span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>COMMIT;
-SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+  2 | Jenny |         13000</pre>
+<p class="note">This connection sees the changes, but we haven't committed them yet. Leave this transaction open and open another terminal window or tab in the project directory. Run the command for your system in the new terminal to connect.</p></section>
+<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>macOS</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">workshop/trip/psql.sh</pre><textarea hidden>workshop/trip/psql.sh</textarea></div></section>
+<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Windows PowerShell</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1</pre><textarea hidden>powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1</textarea></div>
+<div class="predict"><b>Predict</b><p>What balances will the second connection see?</p></div></section>
+<section class="step t-sql"><h3>Look from the second connection</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
 <pre class="out"> id | owner | balance_cents
 ----+-------+---------------
-  1 | You   |          2000  ← still gone
+  1 | You   |         10000
   2 | Jenny |          5000</pre>
-<p class="note">A transaction can only roll back if something goes wrong, and <strong><code>UPDATE 0</code></strong> isn't an error to the database. You told it to COMMIT, so it did. Something has to notice.</p></section>
-<h2 class="part">Part 5 · You are the app</h2>
+<p class="note">The second connection sees the original balances because the transfer hasn't been committed. PostgreSQL uses <strong>multiversion concurrency control (MVCC)</strong> to manage which versions of data each transaction can see. We'll explore it further in <a href="/04-mvcc/">lesson 4</a>.</p></section>
+<section class="step t-sql"><h3>Return to the first connection and commit the transfer</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
+<p class="note">The prompt returns to <code>Workshop=#</code> when the transaction ends.</p>
+<p class="note">Both statements succeeded, so <code>COMMIT</code> saved their changes together.</p></section>
+<section class="step t-sql"><h3>Look again from the second connection</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance_cents
+----+-------+---------------
+  1 | You   |          2000
+  2 | Jenny |         13000</pre>
+<p class="note">Now the second connection sees the committed transfer. Continue in the first connection for the rest of this lesson.</p></section>
+<h2 class="part">Part 4 · An error inside a transaction</h2>
+<p class="note">Let's try the $150 transfer again, this time inside a transaction.</p>
 <section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
-<section class="step t-sql"><h3>Try the same typo again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<section class="step t-sql"><h3>Start a transaction and try to withdraw $150</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 15000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance_cents = balance_cents - 15000 WHERE id = 1;</textarea></div>
+<pre class="out">ERROR:  new row for relation &quot;accounts&quot; violates check constraint &quot;accounts_balance_cents_check&quot;
+DETAIL:  Failing row contains (1, You, -5000).</pre>
+<p class="note">Your prompt changes to <code>Workshop!=#</code>. The <code>!</code> means the transaction failed.</p>
+<div class="predict"><b>Predict</b><p>If we try the deposit now, will PostgreSQL run it?</p></div></section>
+<section class="step t-sql"><h3>Try the deposit anyway</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 15000 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 15000 WHERE id = 2;</textarea></div>
+<pre class="out">ERROR:  current transaction is aborted, commands ignored until end of transaction block</pre>
+<p class="note">The error aborted the transaction, so PostgreSQL rejects the deposit.</p>
+<div class="predict"><b>Predict</b><p>What happens if we try to commit the failed transaction?</p></div></section>
+<section class="step t-sql"><h3>Try to commit</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
+<p class="note"><code>ROLLBACK</code></p>
+<p class="note">PostgreSQL reports <code>ROLLBACK</code>: it discarded the failed transaction instead of committing it. In application code, we would normally issue <code>ROLLBACK</code> after the error rather than trying to commit, which we'll see next.</p></section>
+<section class="step t-sql"><h3>Look at the balances</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance_cents
+----+-------+---------------
+  1 | You   |         10000
+  2 | Jenny |          5000</pre>
+<p class="note">Neither balance changed. The transaction stopped the failed withdrawal and the deposit from leaving the accounts in an inconsistent state.</p></section>
+<h2 class="part">Part 5 · You are the app</h2>
+<section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
+<p class="note">The app can notice an unexpected result and choose to roll back. Let's try that with a transfer to account 99, which doesn't exist.</p></section>
+<section class="step t-sql"><h3>Try the transfer with a typo</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
 <span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
 UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
 <p class="note"><code>UPDATE 1</code></p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;</textarea></div>
-<p class="note"><code>UPDATE 0</code> ← that's wrong: Jenny's account didn't change. Don't commit.</p></section>
+<p class="note"><code>UPDATE 0</code> ← that's wrong: Jenny's account didn't change. Don't commit.</p>
+<p class="note"><code>UPDATE 0</code> is not an error. If we committed now, the withdrawal would be saved even though the deposit didn't happen. The app needs to check the result and choose to roll back.</p></section>
 <section class="step t-sql"><h3>Look before deciding</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
 <pre class="out"> id | owner | balance_cents
 ----+-------+---------------
   1 | You   |          2000  ← visible in this transaction
-  2 | Jenny |          5000</pre>
-<p class="note">This connection sees the withdrawal, but we haven't committed it. Let's see what another connection sees. Leave this transaction open and open another terminal window or tab in the project directory. Run the command for your system in the new terminal to connect again.</p></section>
-<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>macOS</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">workshop/trip/psql.sh</pre><textarea hidden>workshop/trip/psql.sh</textarea></div></section>
-<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Windows PowerShell</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1</pre><textarea hidden>powershell -NoProfile -ExecutionPolicy Bypass -File ./workshop/trip/psql.ps1</textarea></div></section>
-<section class="step t-sql"><h3>Look from the second connection</h3><div class="predict"><b>Predict</b><p>Will this connection see your balance as $20 or $100?</p></div>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
-<pre class="out"> id | owner | balance_cents
-----+-------+---------------
-  1 | You   |         10000
-  2 | Jenny |          5000</pre>
-<p class="note">The second connection still sees the original balance because the withdrawal hasn't been committed. The first connection can see its own change; other connections cannot see it yet. PostgreSQL uses <strong>multiversion concurrency control (MVCC)</strong> to manage which versions of data each transaction can see. We'll explore MVCC further in lesson 4.</p></section>
-<section class="step t-sql"><h3>Return to the first connection and roll back</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;
+  2 | Jenny |          5000</pre></section>
+<section class="step t-sql"><h3>Roll back the transfer</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;
 <span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>ROLLBACK;
 SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
 <pre class="out"> id | owner | balance_cents
@@ -147,60 +147,8 @@ SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
   } finally {
     client.release();
   }</pre>
-<p class="note">The throw is you noticing UPDATE 0. The catch is you typing ROLLBACK. A real database error (like the CHECK in Part 1) lands in the same catch.</p>
+<p class="note">The throw is you noticing UPDATE 0. The catch is you typing ROLLBACK. A database error (like the constraint error in Part 4) lands in the same catch.</p>
 <p class="note">And if the process crashes between the two UPDATEs? The connection drops, and Postgres rolls back everything that wasn't committed. (Exercise 3 shows how.)</p></section>
-<h2 class="part">Part 6 · Make the database notice</h2>
-<p class="note">Record the transfer too. The foreign key on transfers.to_id says to_id must be a real account, so the typo becomes a real error.</p>
-<section class="step t-sql"><h3>The same typo, plus the transfer record</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;</textarea></div>
-<p class="note"><code>UPDATE 1</code></p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 99;</textarea></div>
-<p class="note"><code>UPDATE 0</code></p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> transfers (request_id, from_id, to_id, amount_cents)
-  <span class="k">VALUES</span> (<span class="s">&#x27;TR-1&#x27;</span>, 1, 99, 8000);</pre><textarea hidden>INSERT INTO transfers (request_id, from_id, to_id, amount_cents)
-  VALUES (&#x27;TR-1&#x27;, 1, 99, 8000);</textarea></div>
-<pre class="out">ERROR:  insert or update on table &quot;transfers&quot; violates foreign key constraint &quot;transfers_to_id_fkey&quot;
-DETAIL:  Key (to_id)=(99) is not present in table &quot;accounts&quot;.</pre>
-<p class="note">Your prompt changes to <code>Workshop=!#</code>: the <code>!</code> means the transaction has failed.</p></section>
-<section class="step t-sql"><h3>Try to keep going</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
-<pre class="out">ERROR:  current transaction is aborted, commands ignored until end of transaction block</pre>
-<div class="predict"><b>Predict</b><p>We type COMMIT. What happens?</p></div></section>
-<section class="step t-sql"><h3>Commit, and look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
-<p class="note">ROLLBACK      ← you asked for COMMIT and got ROLLBACK</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
-<pre class="out"> id | owner | balance_cents
-----+-------+---------------
-  1 | You   |         10000
-  2 | Jenny |          5000</pre>
-<p class="note"><strong>Once a statement fails, the transaction is aborted.</strong> You can't commit part of it.</p></section>
-<h2 class="part">Part 7 · Fix the typo</h2>
-<section class="step t-sql"><h3>Same three statements, right account</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents - 8000 <span class="k">WHERE</span> id = 1;
-<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance_cents = balance_cents + 8000 <span class="k">WHERE</span> id = 2;
-<span class="k">INSERT</span> <span class="k">INTO</span> transfers (request_id, from_id, to_id, amount_cents)
-  <span class="k">VALUES</span> (<span class="s">&#x27;TR-1&#x27;</span>, 1, 2, 8000);
-<span class="k">COMMIT</span>;</pre><textarea hidden>BEGIN;
-UPDATE accounts SET balance_cents = balance_cents - 8000 WHERE id = 1;
-UPDATE accounts SET balance_cents = balance_cents + 8000 WHERE id = 2;
-INSERT INTO transfers (request_id, from_id, to_id, amount_cents)
-  VALUES (&#x27;TR-1&#x27;, 1, 2, 8000);
-COMMIT;</textarea></div>
-<pre class="out">  BEGIN
-  UPDATE 1
-  UPDATE 1
-  INSERT 0 1
-  COMMIT</pre></section>
-<section class="step t-sql"><h3>Look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance_cents <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance_cents FROM accounts ORDER BY id;</textarea></div>
-<pre class="out"> id | owner | balance_cents
-----+-------+---------------
-  1 | You   |          2000
-  2 | Jenny |         13000</pre>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> request_id, from_id, to_id, amount_cents <span class="k">FROM</span> transfers <span class="k">ORDER</span> <span class="k">BY</span> created_at;</pre><textarea hidden>SELECT request_id, from_id, to_id, amount_cents FROM transfers ORDER BY created_at;</textarea></div>
-<pre class="out"> request_id | from_id | to_id | amount_cents
-------------+---------+-------+--------------
- TR-1       |       1 |     2 |         8000</pre>
-<p class="note">All three changes landed together.</p></section>
 <h2 class="part">What to take away</h2>
-<ul class="takeaways"><li>Every statement is already all-or-nothing.</li><li><code>BEGIN</code> … <code>COMMIT</code> groups as many statements as you need. <code>ROLLBACK</code> discards their changes instead.</li><li>An <code>ERROR</code> aborts a transaction, but a surprising result doesn't. UPDATE 0 isn't an error: your code has to check, or a constraint has to turn the mistake into one.</li><li>Once a statement fails, the transaction is aborted. If you try to <code>COMMIT</code>, PostgreSQL rolls it back instead.</li></ul>
+<ul class="takeaways"><li>By default, each statement is its own transaction. A single statement's changes happen together or not at all.</li><li><code>BEGIN</code> groups statements in a transaction. <code>COMMIT</code> saves their changes; <code>ROLLBACK</code> discards them.</li><li>An error aborts an open transaction, but <code>UPDATE 0</code> isn't an error. The application must check the result and decide whether to roll back.</li></ul>
 <p class="note">Next: two ATMs withdraw from the same account at the same time. <a href="/02-lost-updates/">Exercise 2</a> shows that a transaction alone doesn't stop that from going wrong.</p></main></div><script src="/trip.js"></script></body></html>
