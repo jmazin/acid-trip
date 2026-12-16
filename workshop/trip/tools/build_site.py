@@ -8,62 +8,82 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 TRIP = ROOT / "workshop" / "trip"
 OUT = ROOT / "dist"
 LESSONS = sorted((TRIP / "exercises").glob("[0-9][0-9]_*.sql"))
-LESSON_URL = {p.stem[:2]: "/" + p.stem.replace("_", "-") + "/" for p in LESSONS}
 
 # Keep the original entry URLs while splitting exercises into
 # shorter, independently navigable lessons. Each tuple is (URL, title, parts).
 COURSE = [
     ("All or nothing", "01", [
-        ("/01-all-or-nothing/", "One statement, two rows", (1,)),
-        ("/01-all-or-nothing/transfers/", "Wrap it up", (2, 3)),
-        ("/01-all-or-nothing/errors/", "Know when to pull out", (4, 5)),
+        ("/lessons/one-statement-two-rows/", "One statement, two rows", (1,)),
+        ("/lessons/wrap-it-up/", "Wrap it up", (2, 3)),
+        ("/lessons/that-was-a-mistake/", "That was a mistake", (4,)),
+        ("/lessons/make-sure-it-counts/", "Make sure it counts", (5,)),
     ]),
     ("Isolation and concurrency", "02", [
-        ("/02-lost-updates/", "Who's watching?", (1,)),
-        ("/02-lost-updates/lost-updates/", "Double dipping", (2, 3)),
-        ("/02-lost-updates/daily-limit/", "Playing with limits", (4,)),
-        ("/02-lost-updates/repeatable-read/", "A repeat performance", (5,)),
+        ("/lessons/whos-watching/", "Who's watching?", (1,)),
+        ("/lessons/double-dipping/", "Double dipping", (2, 3)),
+        ("/lessons/playing-with-limits/", "Playing with limits", (4,)),
+        ("/lessons/a-repeat-performance/", "A repeat performance", (5,)),
     ]),
     ("Recovery", "03", [
-        ("/03-wal/", "Commit and crash", (1, 2)),
-        ("/03-wal/before-commit/", "Commitment issues", (3,)),
+        ("/lessons/commit-and-crash/", "Commit and crash", (1, 2)),
+        ("/lessons/commitment-issues/", "Commitment issues", (3,)),
     ]),
-    ("Row versions", "04", [("/04-mvcc/", "Seeing double", None)]),
+    ("Row versions", "04", [("/lessons/seeing-double/", "Seeing double", None)]),
 ]
+
+# Redirect older published lesson URLs to their current names.
+LEGACY_URLS = {
+    '/01-all-or-nothing/': '/lessons/one-statement-two-rows/',
+    '/01-all-or-nothing/transfers/': '/lessons/wrap-it-up/',
+    '/01-all-or-nothing/errors/': '/lessons/that-was-a-mistake/',
+    '/lessons/know-when-to-pull-out/': '/lessons/that-was-a-mistake/',
+    '/lessons/when-to-pull-out/': '/lessons/that-was-a-mistake/',
+    '/lessons/mistakes-happen/': '/lessons/that-was-a-mistake/',
+    '/01-all-or-nothing/you-are-the-app/': '/lessons/make-sure-it-counts/',
+    '/02-lost-updates/': '/lessons/whos-watching/',
+    '/02-lost-updates/lost-updates/': '/lessons/double-dipping/',
+    '/02-lost-updates/daily-limit/': '/lessons/playing-with-limits/',
+    '/02-lost-updates/repeatable-read/': '/lessons/a-repeat-performance/',
+    '/03-wal/': '/lessons/commit-and-crash/',
+    '/03-wal/before-commit/': '/lessons/commitment-issues/',
+    '/04-mvcc/': '/lessons/seeing-double/',
+}
 
 # Split exercise files produce several lessons, each with its own recap.
 TAKEAWAYS = {
-    "/01-all-or-nothing/": [
+    "/lessons/one-statement-two-rows/": [
         "By default, a single statement runs as its own **atomic transaction**: all its changes happen together or none do.",
     ],
-    "/01-all-or-nothing/transfers/": [
+    "/lessons/wrap-it-up/": [
         "By default, each statement runs in its own transaction.",
         "`BEGIN` and `COMMIT` group the transfer's statements into one transaction.",
     ],
-    "/01-all-or-nothing/errors/": [
-        "An error aborts the transaction; `ROLLBACK` discards its changes and ends it.",
+    "/lessons/that-was-a-mistake/": [
+        "An error aborts the transaction. If you try to `COMMIT` it, PostgreSQL reports `ROLLBACK` and discards its changes. Applications normally issue `ROLLBACK` after an error.",
+    ],
+    "/lessons/make-sure-it-counts/": [
         "`UPDATE 0` isn't an error, so the application must check the result and decide whether to roll back.",
     ],
-    "/02-lost-updates/": [
+    "/lessons/whos-watching/": [
         "Under Read Committed, a later `SELECT` can see changes committed after an earlier read, even in the same transaction.",
     ],
-    "/02-lost-updates/lost-updates/": [
+    "/lessons/double-dipping/": [
         "A saved calculation can become stale and overwrite another transaction's update.",
         "Calculating from the current balance inside the `UPDATE` avoids that lost update here.",
     ],
-    "/02-lost-updates/daily-limit/": [
+    "/lessons/playing-with-limits/": [
         "Concurrent checks can both approve withdrawals that together exceed the daily limit.",
         "Locking the same account row before each check makes the withdrawals take turns.",
     ],
-    "/02-lost-updates/repeatable-read/": [
+    "/lessons/a-repeat-performance/": [
         "Repeatable Read gives queries in a transaction a consistent snapshot while other transactions can commit changes.",
         "A conflicting update may be rejected; the application must roll back and retry the transaction.",
     ],
-    "/03-wal/": [
+    "/lessons/commit-and-crash/": [
         "With the default durability settings, `COMMIT` waits for its WAL record to be flushed; the table page can be written later.",
         "After a crash, PostgreSQL replays WAL as needed. A committed withdrawal survives recovery.",
     ],
-    "/03-wal/before-commit/": [
+    "/lessons/commitment-issues/": [
         "A change can reach the WAL before it commits, but it isn't visible after recovery without a `COMMIT` record.",
     ],
 }
@@ -229,7 +249,7 @@ def render_step(who, title, lines):
             comments.clear()
 
     shell = who == "Shell"
-    for l in lines:
+    for line_index, l in enumerate(lines):
         if shell:
             m = re.match(r"^--\s+\$ (.*)$", l)
             if m:
@@ -241,7 +261,25 @@ def render_step(who, title, lines):
             comments.append(l.strip())
         elif l.strip():
             flush_comments()
+            # SQL following a psql meta-command must start on a new line.
+            # Keep it in a separate copy block in case a terminal joins pasted
+            # lines. Another meta-command, such as \echo, is safe to follow.
+            meta = not shell and l.lstrip().startswith("\\")
+            previous_is_gset = bool(code and re.search(r"\\gset\s*$", code[-1]))
+            previous_is_set = bool(code and re.match(r"^\s*\\set(?:\s|$)", code[-1]))
+            current_is_set = bool(re.match(r"^\s*\\set(?:\s|$)", l))
+            next_is_echo = (line_index + 1 < len(lines)
+                            and bool(re.match(r"^\s*\\echo(?:\s|$)", lines[line_index + 1])))
+            next_is_set = (line_index + 1 < len(lines)
+                           and bool(re.match(r"^\s*\\set(?:\s|$)", lines[line_index + 1])))
+            if meta and not previous_is_gset and not (previous_is_set and current_is_set):
+                flush_code()
             code.append(l)
+            hold_for_echo = bool(re.search(r"\\gset\s*$", l)) and next_is_echo
+            hold_for_set = current_is_set and next_is_set
+            if not shell and not hold_for_echo and not hold_for_set and (meta or re.search(r"\\g(?:set)?(?:\s|$)", l)
+                                                    or re.match(r"^\s*:\w+(?:\s*--.*)?\s*$", l)):
+                flush_code()
         else:
             flush_code()
             flush_comments()
@@ -409,8 +447,8 @@ def render_markdown(text):
                 flush()
             paragraph.append(line.strip()
                              .replace('(docs/docker.md)', '(/docker/)')
-                             .replace('(https://acid-trip-pgsql.vercel.app/01-all-or-nothing/)',
-                                      '(/01-all-or-nothing/)'))
+                             .replace('(https://acid-trip-pgsql.vercel.app/lessons/one-statement-two-rows/)',
+                                      '(/lessons/one-statement-two-rows/)'))
         i += 1
     flush()
     result = '\n'.join(out)
@@ -476,11 +514,11 @@ def main():
             intro = render_intro(ex["intro"]) if parts[0] == 1 else ''
             if source == '02' and parts[0] != 1:
                 intro = ('<p>Use sessions A and B. See '
-                         '<a href="/02-lost-updates/">Who\'s watching?</a> '
+                         '<a href="/lessons/whos-watching/">Who\'s watching?</a> '
                          'for connection instructions.</p>')
-            if url == '/03-wal/before-commit/':
+            if url == '/lessons/commitment-issues/':
                 intro = ('<p>Use sessions A and B. After the previous crash, reconnect both '
-                         'sessions using the instructions in <a href="/02-lost-updates/">'
+                         'sessions using the instructions in <a href="/lessons/whos-watching/">'
                          'Who\'s watching?</a> This lesson resets the bank before starting.</p>')
         content = ('<p class="kicker">{} · Lesson {}.{}</p><h1>{}</h1>'
                    '<div class="intro">{}</div>{}').format(
@@ -496,6 +534,16 @@ def main():
         target = OUT / url.strip('/')
         target.mkdir(parents=True, exist_ok=True)
         (target / "index.html").write_text(page(title, content, url), encoding="utf-8")
+    for old_url, new_url in LEGACY_URLS.items():
+        target = OUT / old_url.strip('/')
+        target.mkdir(parents=True, exist_ok=True)
+        (target / 'index.html').write_text(
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta http-equiv="refresh" content="0; url={0}">'
+            '<link rel="canonical" href="{0}"><title>Lesson moved</title></head>'
+            '<body><p>This lesson has moved. <a href="{0}">Open the lesson</a>.'
+            '</p></body></html>'.format(html.escape(new_url, quote=True)), encoding='utf-8')
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     overview = render_markdown(readme)
     overview = overview.replace('<h1>ACID Trip</h1>', '<h1 class="home-title">ACID Trip<img src="/favicon.svg" alt="" width="40" height="40"></h1>', 1)

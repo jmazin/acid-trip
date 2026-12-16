@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Make sure it counts · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip<img src="/favicon.svg" alt="" width="26" height="26"></a>
+<details class="lessons-mobile"><summary aria-label="Navigation menu"><span class="menu-icon" aria-hidden="true">☰</span></summary>
+<div class="mobile-menu"><a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing</span><ol class="lessons"><li><a href="/lessons/one-statement-two-rows/"><span class="n">1.1</span>One statement, two rows</a></li><li><a href="/lessons/wrap-it-up/"><span class="n">1.2</span>Wrap it up</a></li><li><a href="/lessons/that-was-a-mistake/"><span class="n">1.3</span>That was a mistake</a></li><li class="on"><a href="/lessons/make-sure-it-counts/"><span class="n">1.4</span>Make sure it counts</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Isolation and concurrency</span><ol class="lessons"><li><a href="/lessons/whos-watching/"><span class="n">2.1</span>Who&#x27;s watching?</a></li><li><a href="/lessons/double-dipping/"><span class="n">2.2</span>Double dipping</a></li><li><a href="/lessons/playing-with-limits/"><span class="n">2.3</span>Playing with limits</a></li><li><a href="/lessons/a-repeat-performance/"><span class="n">2.4</span>A repeat performance</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Recovery</span><ol class="lessons"><li><a href="/lessons/commit-and-crash/"><span class="n">3.1</span>Commit and crash</a></li><li><a href="/lessons/commitment-issues/"><span class="n">3.2</span>Commitment issues</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Row versions</span><ol class="lessons"><li><a href="/lessons/seeing-double/"><span class="n">4.1</span>Seeing double</a></li></ol></li></ol><a class="nav-link" href="/transfer/">Transfer simulation</a></div></details>
+</nav></header>
+<div class="wrap"><aside aria-label="Lessons">
+<a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing</span><ol class="lessons"><li><a href="/lessons/one-statement-two-rows/"><span class="n">1.1</span>One statement, two rows</a></li><li><a href="/lessons/wrap-it-up/"><span class="n">1.2</span>Wrap it up</a></li><li><a href="/lessons/that-was-a-mistake/"><span class="n">1.3</span>That was a mistake</a></li><li class="on"><a href="/lessons/make-sure-it-counts/"><span class="n">1.4</span>Make sure it counts</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Isolation and concurrency</span><ol class="lessons"><li><a href="/lessons/whos-watching/"><span class="n">2.1</span>Who&#x27;s watching?</a></li><li><a href="/lessons/double-dipping/"><span class="n">2.2</span>Double dipping</a></li><li><a href="/lessons/playing-with-limits/"><span class="n">2.3</span>Playing with limits</a></li><li><a href="/lessons/a-repeat-performance/"><span class="n">2.4</span>A repeat performance</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Recovery</span><ol class="lessons"><li><a href="/lessons/commit-and-crash/"><span class="n">3.1</span>Commit and crash</a></li><li><a href="/lessons/commitment-issues/"><span class="n">3.2</span>Commitment issues</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Row versions</span><ol class="lessons"><li><a href="/lessons/seeing-double/"><span class="n">4.1</span>Seeing double</a></li></ol></li></ol>
+<a class="nav-link" href="/transfer/">Transfer simulation</a>
+</aside>
+<main><p class="kicker">All or nothing · Lesson 1.4</p><h1>Make sure it counts</h1><div class="intro"></div>
+<p class="note">We can notice an unexpected result and choose to roll back. Let's try that with a transfer to account 99, which doesn't exist.</p>
+<section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
+<section class="step t-sql"><h3>Try the transfer with a typo</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;</textarea></div>
+<p class="note"><code>UPDATE 1</code></p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance + 80 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance = balance + 80 WHERE id = 99;</textarea></div>
+<p class="note"><code>UPDATE 0</code> ← that's wrong: Jenny's account didn't change. Don't commit.</p>
+<p class="note"><code>UPDATE 0</code> is not an error. If we committed now, the withdrawal would be saved even though the deposit didn't happen. The app needs to check the result and choose to roll back.</p></section>
+<section class="step t-sql"><h3>Look before deciding</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance
+----+-------+---------
+  1 | You   |     120  ← visible in this transaction
+  2 | Jenny |      50</pre></section>
+<section class="step t-sql"><h3>Roll back the transfer</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;
+<span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>ROLLBACK;
+SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance
+----+-------+---------
+  1 | You   |     200  ← back
+  2 | Jenny |      50</pre>
+<p class="note">Real app code does exactly this: <strong>check the row count, ROLLBACK if it's off.</strong></p>
+<pre class="out">Here&#x27;s the same thing in Node with the pg library. rowCount is psql&#x27;s
+&quot;UPDATE 1&quot;:
+
+  const client = await pool.connect();      // one connection, start to finish
+  try {
+    await client.query(&quot;BEGIN&quot;);
+
+    const debit = await client.query(
+      &quot;UPDATE accounts SET balance = balance - $1 WHERE id = $2&quot;,
+      [dollars, fromId]);
+    if (debit.rowCount !== 1) throw new Error(`No account ${fromId}`);
+
+    const credit = await client.query(
+      &quot;UPDATE accounts SET balance = balance + $1 WHERE id = $2&quot;,
+      [dollars, toId]);
+    if (credit.rowCount !== 1) throw new Error(`No account ${toId}`);  // ← UPDATE 0
+
+    await client.query(&quot;COMMIT&quot;);
+  } catch (err) {
+    await client.query(&quot;ROLLBACK&quot;);          // ← what you just typed
+    throw err;
+  } finally {
+    client.release();
+  }</pre>
+<p class="note">The throw is you noticing UPDATE 0. The catch is you typing ROLLBACK. A database error (like the constraint error in the previous lesson) lands in the same catch.</p>
+<p class="note">And if the process crashes between the two UPDATEs? The connection drops, and Postgres rolls back everything that wasn't committed. (The recovery lesson shows how.)</p></section>
+<h2 class="part">What to take away</h2><ul class="takeaways"><li><code>UPDATE 0</code> isn't an error, so the application must check the result and decide whether to roll back.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/lessons/that-was-a-mistake/">← That was a mistake</a><a href="/lessons/whos-watching/">Who&#x27;s watching? →</a></nav></main></div><script src="/trip.js"></script></body></html>

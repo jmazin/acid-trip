@@ -135,7 +135,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- The second connection sees the original balances because the transfer hasn't
 -- been committed. PostgreSQL uses **multiversion concurrency control (MVCC)**
 -- to manage which versions of data each transaction can see. We'll explore it
--- further in [the MVCC lesson](/04-mvcc/).
+-- further in [the MVCC lesson](/lessons/seeing-double/).
 
 -- [SQL] Return to the first connection and commit the transfer
 COMMIT;
@@ -184,8 +184,7 @@ COMMIT;
 
 -- PostgreSQL reports `ROLLBACK`: it discarded the failed transaction instead
 -- of committing it. [`ROLLBACK`](https://www.postgresql.org/docs/17/sql-rollback.html)
--- cancels a transaction's changes. In application code, we would normally issue
--- it after the error rather than trying to commit, which we'll see next.
+-- cancels a transaction's changes.
 
 -- [SQL] Look at the balances
 SELECT id, owner, balance FROM accounts ORDER BY id;
@@ -196,15 +195,19 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 
 -- Neither balance changed. The transaction stopped the failed withdrawal and
 -- the deposit from leaving the accounts in an inconsistent state.
+--
+-- In application code, we would normally issue `ROLLBACK` after an error rather
+-- than trying to commit. Next, we'll see why an app might also roll back when
+-- there hasn't been an error.
 
 
 -- Part 5 · You are the app ---------------------------------------------------
 
+-- We can notice an unexpected result and choose to roll back. Let's try
+-- that with a transfer to account 99, which doesn't exist.
+
 -- [psql] Reset the bank
 \i workshop/trip/reset.sql
-
--- The app can notice an unexpected result and choose to roll back. Let's try
--- that with a transfer to account 99, which doesn't exist.
 
 -- [SQL] Try the transfer with a typo
 BEGIN;
@@ -260,7 +263,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 --   }
 
 -- The throw is you noticing UPDATE 0. The catch is you typing ROLLBACK.
--- A database error (like the constraint error above) lands in the same catch.
+-- A database error (like the constraint error in the previous lesson) lands in the same catch.
 
 -- And if the process crashes between the two UPDATEs? The connection drops,
 -- and Postgres rolls back everything that wasn't committed. (The recovery lesson
@@ -277,5 +280,5 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 --   application must check the result and decide whether to roll back.
 --
 -- Next: two ATMs withdraw from the same account at the same time.
--- [Exercise 2](/02-lost-updates/) shows that a transaction alone doesn't
+-- [Exercise 2](/lessons/whos-watching/) shows that a transaction alone doesn't
 -- stop that from going wrong.

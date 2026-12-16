@@ -4,24 +4,8 @@
 -- Terminals: A, B and Shell (a plain terminal in the repository root).
 -- Time: 30–45 min.   Level: intermediate.
 --
--- If PostgreSQL crashes, which transactions survive? We'll compare a
--- withdrawal that committed with one that was still in progress.
---
--- PostgreSQL writes changes to a log, the WAL (write-ahead log), before
--- writing the corresponding changes to the table's data file.
---
--- With the default settings, `COMMIT` waits for the WAL records to be flushed
--- to storage. The table's data file can be updated later.
---
--- After a crash, PostgreSQL replays the WAL. Changes from transactions with
--- a `COMMIT` record are visible; unfinished transactions are not.
---
--- A flush asks the operating system to make data durable on storage and waits
--- for confirmation. Until then, the data might still be in memory, where it
--- could be lost if the machine loses power.
---
--- Writing the WAL first lets PostgreSQL recover after a crash without waiting
--- for every changed table page to be flushed at each commit.
+-- If PostgreSQL crashes, which transactions survive? We'll make a withdrawal,
+-- then look at what PostgreSQL stores before and after a crash.
 --
 -- We'll use `docker kill` to stop the PostgreSQL container abruptly, then
 -- restart it to watch recovery. This simulates a PostgreSQL crash: Docker
@@ -29,83 +13,85 @@
 -- The operating system may still have file data cached in memory. The psql
 -- sessions disconnect when the container stops.
 --
--- See [the isolation lessons](/02-lost-updates/) for how to open sessions A and B,
+-- See [the isolation lessons](/lessons/whos-watching/) for how to open sessions A and B,
 -- and reconnect after the container restarts.
 --
--- [A] Set up the shortcuts
--- Run these commands in A. They define shortcuts we'll use in the exercise.
-
-\set dirty 'SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(''accounts'') AND relforknumber = 0;'
-\set has200 'SELECT position(decode(''c800000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''c800000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
-\set has120 'SELECT position(decode(''7800000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''7800000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
-
--- What `:dirty` shows:
--- Postgres doesn't edit the table's data file directly. It loads the table
--- in 8 KB pages into RAM (the "shared buffers") and changes rows there. A
--- changed page awaiting writeback from shared buffers is called DIRTY.
--- A checkpoint or background process can write it to the operating system.
-
--- `pg_buffercache` lists pages in PostgreSQL's shared buffers. `:dirty` narrows that down
--- to the `accounts` table and prints one row:
-
---    page | isdirty
---   ------+---------
---       0 | f
-
---   page     which 8 KB page of the table. accounts is tiny: only page 0.
---   isdirty  f = the page isn't marked as needing writeback.
---            t = the page has been changed and needs writeback.
-
--- What `:has200` and `:has120` show:
--- These shortcuts look for the bytes of a balance in the shared buffer and
--- in the data file as read through the operating system:
-
---   in_ram        is it in the page in RAM? get_raw_page reads the page
---                 through Postgres's RAM.
---   in_data_file  is it in the table's data file? pg_read_binary_file reads
---                 the file through the operating system, skipping Postgres's
---                 RAM. pg_relation_filepath('accounts') is the file's path,
---                 something like base/16384/16390.
-
--- A file read can be served from the operating system's cache. Finding bytes
--- in the file does not by itself prove they have reached durable storage.
--- The byte search can also match old row versions or other page data,
--- not just visible balances.
-
--- A balance is a bigint: 8 bytes, stored lowest byte first. So they search
--- for these bytes:
-
---   :has200   200 = 0xC8  →  c8 00 00 00 00 00 00 00
---   :has120   120 = 0x78  →  78 00 00 00 00 00 00 00
-
-
 -- Part 1 · Where does a committed withdrawal go? -----------------------------
 
 -- [A] Reset the bank
 \i workshop/trip/reset.sql
 
 -- PREDICT: `reset.sql` just created the `accounts` table and inserted your $200.
--- Can the bytes for your $200 be read from the table's data file yet?
+-- Where is this information stored?
 
--- [A] Look
+-- [A] Look for the $200 balance
+\set has200 'SELECT position(decode(''c800000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''c800000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
 :has200
 --  in_ram | in_data_file
 -- --------+--------------
 --  t      | f              ← usually
-:dirty                                                     -- 0 | t
--- If `:dirty` shows `t`, the page is already dirty because `reset.sql`
--- inserted the starting balances. PostgreSQL changed the page in memory,
--- but hasn't written it out yet.
+
+-- PostgreSQL keeps table pages in *memory* and stores them in *data files*.
 --
--- If `in_data_file` is false, the bytes aren't in the file as the operating
--- system reads it yet. Background writes can make your result different.
+-- `:has200` looks for the $200 balance in PostgreSQL's memory and in the
+-- table's data file. `t` means it was found; `f` means it wasn't.
+
+-- (We're actually just searching for a byte pattern here. For $200, the shortcut looks
+-- for `c8 00 00 00 00 00 00 00`: 200 in hexadecimal is `c8`, stored as an
+-- eight-byte `bigint`, lowest byte first.)
+
+-- A simplified picture of a typical result after the reset:
+
+--   PostgreSQL memory                   accounts data file
+--   +------------------------+          +------------------------+
+--   | Page 0                 |          |                        |
+--   | id | owner | balance   |          |                        |
+--   |  1 | You   | $200      |          |                        |
+--   | Dirty: yes             |          |                        |
+--   +------------------------+          +------------------------+
+
+-- [A] Check whether the page is dirty
+\set dirty 'SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(''accounts'') AND relforknumber = 0;'
+:dirty                                                     -- 0 | t
+-- PostgreSQL loads table data into memory in 8 KB pages. `:dirty` checks the
+-- `accounts` page: `t` means it has changed and needs to be written to the
+-- data file; `f` means it isn't marked for writing. The reset usually leaves
+-- page 0 dirty.
+--
+-- Background writes can make your results different.
+
+-- Why keep changes in memory instead of writing them straight to storage?
+-- A transaction can change several table pages. Writing all those pages to
+-- storage and waiting for each write to finish before committing can be slow.
+-- But if PostgreSQL crashes before the pages are written, how can a committed
+-- transaction survive?
+
+-- PostgreSQL records changes in a *write-ahead log* (WAL). With the default
+-- settings, `COMMIT` waits for the WAL to be flushed to storage (written
+-- durably, with confirmation from the operating system), while the table pages
+-- can be written later. After a crash, PostgreSQL can use the WAL to recover
+-- committed changes.
+
+-- Before PostgreSQL 7.1 introduced WAL in 2001, PostgreSQL forced data
+-- modifications to disk before each commit. Some users disabled those
+-- flushes for speed, at the risk of corruption after a crash. The
+-- [7.1 release notes](https://www.postgresql.org/docs/7.1/release-7-1.html)
+-- describe how WAL improved performance.
 
 -- [A] Force a checkpoint, then look again
 CHECKPOINT;
 :has200                                                    -- t | t
 :dirty                                                     -- 0 | f
 -- The page is no longer marked dirty, and the file read contains $200.
---
+
+--   PostgreSQL memory                   accounts data file
+--   +------------------------+          +------------------------+
+--   | Page 0                 |          |                        |
+--   | id | owner | balance   |          | id | owner | balance   |
+--   |  1 | You   | $200      |          |  1 | You   | $200      |
+--   | Dirty: no              |          |                        |
+--   +------------------------+          +------------------------+
+
 -- A `CHECKPOINT` writes changed pages to the data files and flushes them to
 -- storage. It also records a recovery starting point in the WAL: changes
 -- before that point are safely reflected in the data files.
@@ -117,6 +103,10 @@ CHECKPOINT;
 -- `CHECKPOINT;` just forces one now.
 --
 -- We have a clean starting point: the data file says $200.
+
+-- PostgreSQL records changes in the WAL before writing the corresponding
+-- changes to the table's data file. Let's find what our withdrawal writes
+-- to that log.
 
 -- [A] Remember where the WAL ends right now
 SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
@@ -136,6 +126,9 @@ SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 
 -- The flush LSN marks how far PostgreSQL has flushed the WAL. If a record
 -- ends at or before that position, the whole record has been flushed.
+-- A flush asks the operating system to make data durable on storage and waits
+-- for confirmation. Until then, data might still be in memory and could be
+-- lost if the machine loses power.
 
 -- [A] Withdraw $80, note the transaction's ID, and commit
 BEGIN;
@@ -170,9 +163,9 @@ WHERE xid = :'xid'::xid;
 
 -- These two records have the same transaction ID. `Heap | HOT_UPDATE`
 -- records the change to the row; `Transaction | COMMIT` records the commit.
--- The change was logged first, and `COMMIT` returned after its record was
--- flushed. In the lesson about a crash before COMMIT, one of these records
--- will be missing.
+-- The change was logged first. With the default settings, `COMMIT` waits for
+-- its WAL record to be flushed before returning. In the lesson about a crash
+-- before COMMIT, one of these records will be missing.
 
 -- `rmgr` means resource manager: the part of PostgreSQL responsible for the
 -- record. `HOT_UPDATE` is a type of update that can avoid updating indexes.
@@ -189,6 +182,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- bytes can also be found in the shared buffer and in the data file.
 
 -- [A] Is the $120 in the table's data file?
+\set has120 'SELECT position(decode(''7800000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''7800000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
 :has120
 --  in_ram | in_data_file
 -- --------+--------------
@@ -224,15 +218,15 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 
 -- The `redo starts at` and `redo done at` lines show recovery replaying WAL
 -- records. The end-of-recovery checkpoint writes recovered pages before
--- PostgreSQL accepts connections. Log messages and positions may vary.
+-- PostgreSQL accepts connections. Changes from committed transactions become
+-- visible again; changes from unfinished transactions do not. Log messages
+-- and positions may vary.
 
 -- [A] Reconnect as A, then set up the balance shortcut again
 -- Use the command for A from the isolation lessons. The old psql session disconnected, so
 -- the shortcut needs to be defined again in this new session.
 
 \set has120 'SELECT position(decode(''7800000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''7800000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
-
--- [A] Look for the $120 balance
 :has120
 --  in_ram | in_data_file
 -- --------+--------------
@@ -325,4 +319,4 @@ SELECT pg_xact_status(:'xid'::xid8);                        -- aborted
 -- and [synchronous_commit](https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT).
 --
 -- Next: how can two transactions see different versions of the same row?
--- [The MVCC lesson](/04-mvcc/) explores multiversion concurrency control (MVCC).
+-- [The MVCC lesson](/lessons/seeing-double/) explores multiversion concurrency control (MVCC).
