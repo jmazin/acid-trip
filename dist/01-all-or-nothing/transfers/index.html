@@ -27,7 +27,8 @@ UPDATE 1
   2 | Jenny |     300  ← deposit succeeded</pre>
 <p class="note">The constraint rejects the withdrawal because your balance would be -50. The failed withdrawal didn't stop the next statement. Each ran in its own transaction, so Jenny received $250 even though it never left your account.</p></section>
 <h2 class="part">Group the transfer</h2>
-<p class="note">We can group both transfer statements in one transaction. <a href="https://www.postgresql.org/docs/17/sql-begin.html"><code>BEGIN</code></a> starts it; <a href="https://www.postgresql.org/docs/17/sql-commit.html"><code>COMMIT</code></a> saves its changes together. <a href="https://www.postgresql.org/docs/17/sql-rollback.html"><code>ROLLBACK</code></a> cancels them instead.</p>
+<p class="note">We can group both transfer statements in one transaction. <a href="https://www.postgresql.org/docs/17/sql-begin.html"><code>BEGIN</code></a> starts it; <a href="https://www.postgresql.org/docs/17/sql-commit.html"><code>COMMIT</code></a> saves its changes together.</p>
+<p class="note">Let's start with a transfer that succeeds.</p>
 <section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
 <section class="step t-sql"><h3>Start a transaction</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;</pre><textarea hidden>BEGIN;</textarea></div>
 <p class="note">Your prompt changes to <code>Workshop*=#</code>. The <code>*</code> means a transaction is open.</p></section>

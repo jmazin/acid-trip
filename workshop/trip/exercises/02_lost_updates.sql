@@ -66,7 +66,7 @@ COMMIT;
 --      50
 
 -- A's second `SELECT` sees B's committed change, even though A's transaction
--- began before B made it. Now let's see why this doesn't necessarily prevent
+-- began before B made it. Next we'll see why this doesn't necessarily prevent
 -- lost updates.
 
 -- Part 2 · Two ATMs, one balance ----------------------------------------------

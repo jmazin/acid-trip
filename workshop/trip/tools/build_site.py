@@ -31,14 +31,14 @@ COURSE = [
 # The first two exercise files produce several lessons, each with its own recap.
 TAKEAWAYS = {
     "/01-all-or-nothing/": [
-        "A single statement is atomic: all its changes happen together or none do.",
+        "By default, a single statement runs as its own **atomic transaction**: all its changes happen together or none do.",
     ],
     "/01-all-or-nothing/transfers/": [
         "By default, each statement runs in its own transaction.",
         "`BEGIN` and `COMMIT` group the transfer's statements into one transaction.",
     ],
     "/01-all-or-nothing/errors/": [
-        "An error aborts the transaction; roll it back before continuing.",
+        "An error aborts the transaction; `ROLLBACK` discards its changes and ends it.",
         "`UPDATE 0` isn't an error, so the application must check the result and decide whether to roll back.",
     ],
     "/02-lost-updates/": [
@@ -485,12 +485,6 @@ def main():
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     overview = render_markdown(readme)
     overview = overview.replace('<h1>ACID Trip</h1>', '<h1 class="home-title">ACID Trip<img src="/favicon.svg" alt="" width="40" height="40"></h1>', 1)
-    course_index = '<section class="course-index"><h2>Lessons</h2>{}</section>'.format(''.join(
-        '<h3>{}</h3><ul>{}</ul>'.format(html.escape(group), ''.join(
-            '<li><a href="{}">{}.{} {}</a></li>'.format(url, group_num, lesson_num, html.escape(name))
-            for lesson_num, (url, name, _) in enumerate(items, 1)))
-        for group_num, (group, _, items) in enumerate(COURSE, 1)))
-    overview = overview.replace('<h2>Get the project</h2>', course_index + '<h2>Get the project</h2>', 1)
     (OUT / "index.html").write_text(page("Lessons", overview), encoding="utf-8")
     docker_docs = OUT / 'docker'
     docker_docs.mkdir(exist_ok=True)

@@ -25,7 +25,7 @@ DETAIL:  Failing row contains (1, You, -50).</pre>
 <div class="predict"><b>Predict</b><p>What happens if we try to commit the failed transaction?</p></div></section>
 <section class="step t-sql"><h3>Try to commit</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
 <p class="note"><code>ROLLBACK</code></p>
-<p class="note">PostgreSQL reports <code>ROLLBACK</code>: it discarded the failed transaction instead of committing it. In application code, we would normally issue <code>ROLLBACK</code> after the error rather than trying to commit, which we'll see next.</p></section>
+<p class="note">PostgreSQL reports <code>ROLLBACK</code>: it discarded the failed transaction instead of committing it. <a href="https://www.postgresql.org/docs/17/sql-rollback.html"><code>ROLLBACK</code></a> cancels a transaction's changes. In application code, we would normally issue it after the error rather than trying to commit, which we'll see next.</p></section>
 <section class="step t-sql"><h3>Look at the balances</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
 <pre class="out"> id | owner | balance
 ----+-------+---------
@@ -81,4 +81,4 @@ SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
   }</pre>
 <p class="note">The throw is you noticing UPDATE 0. The catch is you typing ROLLBACK. A database error (like the constraint error above) lands in the same catch.</p>
 <p class="note">And if the process crashes between the two UPDATEs? The connection drops, and Postgres rolls back everything that wasn't committed. (The recovery lesson shows how.)</p></section>
-<h2 class="part">What to take away</h2><ul class="takeaways"><li>An error aborts the transaction; roll it back before continuing.</li><li><code>UPDATE 0</code> isn't an error, so the application must check the result and decide whether to roll back.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/01-all-or-nothing/transfers/">← Wrap it up</a><a href="/02-lost-updates/">Who&#x27;s watching? →</a></nav></main></div><script src="/trip.js"></script></body></html>
+<h2 class="part">What to take away</h2><ul class="takeaways"><li>An error aborts the transaction; <code>ROLLBACK</code> discards its changes and ends it.</li><li><code>UPDATE 0</code> isn't an error, so the application must check the result and decide whether to roll back.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/01-all-or-nothing/transfers/">← Wrap it up</a><a href="/02-lost-updates/">Who&#x27;s watching? →</a></nav></main></div><script src="/trip.js"></script></body></html>

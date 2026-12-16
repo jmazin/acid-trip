@@ -91,8 +91,9 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- We can group both transfer statements in one transaction.
 -- [`BEGIN`](https://www.postgresql.org/docs/17/sql-begin.html) starts it;
 -- [`COMMIT`](https://www.postgresql.org/docs/17/sql-commit.html) saves its
--- changes together. [`ROLLBACK`](https://www.postgresql.org/docs/17/sql-rollback.html)
--- cancels them instead.
+-- changes together.
+--
+-- Let's start with a transfer that succeeds.
 
 -- [psql] Reset the bank
 \i workshop/trip/reset.sql
@@ -182,8 +183,9 @@ COMMIT;
 -- `ROLLBACK`
 
 -- PostgreSQL reports `ROLLBACK`: it discarded the failed transaction instead
--- of committing it. In application code, we would normally issue `ROLLBACK`
--- after the error rather than trying to commit, which we'll see next.
+-- of committing it. [`ROLLBACK`](https://www.postgresql.org/docs/17/sql-rollback.html)
+-- cancels a transaction's changes. In application code, we would normally issue
+-- it after the error rather than trying to commit, which we'll see next.
 
 -- [SQL] Look at the balances
 SELECT id, owner, balance FROM accounts ORDER BY id;

@@ -34,5 +34,5 @@ COMMIT;</textarea></div>
 <pre class="out"> balance
 ---------
      50</pre>
-<p class="note">A's second <code>SELECT</code> sees B's committed change, even though A's transaction began before B made it. Now let's see why this doesn't necessarily prevent lost updates.</p></section>
+<p class="note">A's second <code>SELECT</code> sees B's committed change, even though A's transaction began before B made it. Next we'll see why this doesn't necessarily prevent lost updates.</p></section>
 <h2 class="part">What to take away</h2><ul class="takeaways"><li>Under Read Committed, a later <code>SELECT</code> can see changes committed after an earlier read, even in the same transaction.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/01-all-or-nothing/errors/">← Know when to pull out</a><a href="/02-lost-updates/lost-updates/">Double dipping →</a></nav></main></div><script src="/trip.js"></script></body></html>
