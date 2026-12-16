@@ -71,13 +71,13 @@
 -- changes and commits, rather than a copy of the table:
 
 --   PostgreSQL memory       Storage
---   +------------------+    +------------------------------------------------+
+--   +------------------+    +--------------------------------------------------+
 --   | balance: $200    |    | accounts data file     write-ahead log           |
 --   | dirty: yes       |    | +------------------+   +----------------------+  |
 --   |                  |    | |                  |   | account change       |  |
 --   |                  |    | |                  |   | COMMIT (flushed)     |  |
 --   +------------------+    | +------------------+   +----------------------+  |
---                           +------------------------------------------------+
+--                           +--------------------------------------------------+
 
 -- Before PostgreSQL 7.1 introduced WAL in 2001, PostgreSQL forced data
 -- modifications to disk before each commit. Some users disabled those

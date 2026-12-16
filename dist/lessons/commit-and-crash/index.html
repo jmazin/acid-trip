@@ -34,13 +34,13 @@
 <p class="note">PostgreSQL records changes in a <em>write-ahead log</em> (WAL). With the default settings, <code>COMMIT</code> waits for the WAL to be flushed to storage (written durably, with confirmation from the operating system), while the table pages can be written later. After a crash, PostgreSQL can use the WAL to recover committed changes.</p>
 <p class="note">Here's a simplified picture of the reset. The WAL contains records of changes and commits, rather than a copy of the table:</p>
 <pre class="out">  PostgreSQL memory       Storage
-  +------------------+    +------------------------------------------------+
+  +------------------+    +--------------------------------------------------+
   | balance: $200    |    | accounts data file     write-ahead log           |
   | dirty: yes       |    | +------------------+   +----------------------+  |
   |                  |    | |                  |   | account change       |  |
   |                  |    | |                  |   | COMMIT (flushed)     |  |
   +------------------+    | +------------------+   +----------------------+  |
-                          +------------------------------------------------+</pre>
+                          +--------------------------------------------------+</pre>
 <p class="note">Before PostgreSQL 7.1 introduced WAL in 2001, PostgreSQL forced data modifications to disk before each commit. Some users disabled those flushes for speed, at the risk of corruption after a crash. The <a href="https://www.postgresql.org/docs/7.1/release-7-1.html" target="_blank" rel="noopener">7.1 release notes</a> describe how WAL improved performance.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check whether the page is dirty</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set dirty &#x27;SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(&#x27;&#x27;accounts&#x27;&#x27;) AND relforknumber = 0;&#x27;</span></pre><textarea hidden>\set dirty &#x27;SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(&#x27;&#x27;accounts&#x27;&#x27;) AND relforknumber = 0;&#x27;</textarea></div>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:dirty</span>                                                     <span class="x">-- 0 | t</span></pre><textarea hidden>:dirty                                                     -- 0 | t</textarea></div>
