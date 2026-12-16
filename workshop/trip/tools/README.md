@@ -1,6 +1,6 @@
 # Building the lesson pages
 
-The four SQL files in `workshop/trip/exercises/` are the source for the grouped lesson pages in `dist/`. The generator splits the first two exercises into shorter lessons. After editing an exercise, run the generator from the project directory with Python 3.
+The four SQL files in `workshop/trip/exercises/` are the source for the grouped lesson pages in `dist/`. The generator splits the first three exercises into shorter lessons. After editing an exercise, run the generator from the project directory with Python 3.
 
 macOS:
 

@@ -150,7 +150,8 @@ COMMIT;
 -- changes data gets one, and every WAL record it writes is stamped with it.
 -- That's how recovery connects a change to its COMMIT record: they carry the
 -- same xid. Postgres also keeps a small record of every xid's outcome (in
--- progress, committed or aborted), which `pg_xact_status()` reads in Part 3.
+-- progress, committed or aborted), which `pg_xact_status()` reads in the
+-- lesson about a crash before COMMIT.
 
 -- PREDICT: `COMMIT` has returned. Will the file read contain the $120 yet?
 
@@ -170,7 +171,8 @@ WHERE xid = :'xid'::xid;
 -- These two records have the same transaction ID. `Heap | HOT_UPDATE`
 -- records the change to the row; `Transaction | COMMIT` records the commit.
 -- The change was logged first, and `COMMIT` returned after its record was
--- flushed. In Part 3, one of these records will be missing.
+-- flushed. In the lesson about a crash before COMMIT, one of these records
+-- will be missing.
 
 -- `rmgr` means resource manager: the part of PostgreSQL responsible for the
 -- record. `HOT_UPDATE` is a type of update that can avoid updating indexes.
@@ -200,7 +202,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- helps keep commits fast.
 --
 -- Sometimes PostgreSQL writes the page before you check. You may see
--- `in_data_file = t` and `isdirty = f`; Part 2 still works.
+-- `in_data_file = t` and `isdirty = f`; the crash exercise still works.
 
 
 -- Part 2 · Crash right after COMMIT -------------------------------------------
@@ -265,7 +267,7 @@ WHERE id = 1
 RETURNING balance;                                   -- 120
 SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 \! cat /tmp/trip_xid
--- → a number, like 1813: this transaction's xid, as in Part 1.
+-- → a number, like 1813: this transaction's xid, as in the first recovery lesson.
 
 -- [B] Meanwhile Jenny is paid $10, committed
 UPDATE accounts SET balance = balance + 10 WHERE id = 2;
@@ -301,7 +303,7 @@ WHERE xid = :'xid'::xid;
 --  ------------+------+------+-------------
 --   0/41D66040 | 1813 | Heap | HOT_UPDATE
 
--- Compare with Part 1. There, the transaction wrote two records: the change
+-- Compare with the first recovery lesson. There, the transaction wrote two records: the change
 -- (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's
 -- only the change. The `COMMIT` record is missing, because A never committed.
 

@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Commitment issues · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip<img src="/favicon.svg" alt="" width="26" height="26"></a>
+<details class="lessons-mobile"><summary aria-label="Navigation menu"><span class="menu-icon" aria-hidden="true">☰</span></summary>
+<div class="mobile-menu"><a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing</span><ol class="lessons"><li><a href="/01-all-or-nothing/"><span class="n">1.1</span>One statement, two rows</a></li><li><a href="/01-all-or-nothing/transfers/"><span class="n">1.2</span>Wrap it up</a></li><li><a href="/01-all-or-nothing/errors/"><span class="n">1.3</span>Know when to pull out</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Isolation and concurrency</span><ol class="lessons"><li><a href="/02-lost-updates/"><span class="n">2.1</span>Who&#x27;s watching?</a></li><li><a href="/02-lost-updates/lost-updates/"><span class="n">2.2</span>Double dipping</a></li><li><a href="/02-lost-updates/daily-limit/"><span class="n">2.3</span>Playing with limits</a></li><li><a href="/02-lost-updates/repeatable-read/"><span class="n">2.4</span>A repeat performance</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Recovery</span><ol class="lessons"><li><a href="/03-wal/"><span class="n">3.1</span>Commit and crash</a></li><li class="on"><a href="/03-wal/before-commit/"><span class="n">3.2</span>Commitment issues</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Row versions</span><ol class="lessons"><li><a href="/04-mvcc/"><span class="n">4.1</span>Seeing double</a></li></ol></li></ol><a class="nav-link" href="/transfer/">Transfer simulation</a></div></details>
+</nav></header>
+<div class="wrap"><aside aria-label="Lessons">
+<a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing</span><ol class="lessons"><li><a href="/01-all-or-nothing/"><span class="n">1.1</span>One statement, two rows</a></li><li><a href="/01-all-or-nothing/transfers/"><span class="n">1.2</span>Wrap it up</a></li><li><a href="/01-all-or-nothing/errors/"><span class="n">1.3</span>Know when to pull out</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Isolation and concurrency</span><ol class="lessons"><li><a href="/02-lost-updates/"><span class="n">2.1</span>Who&#x27;s watching?</a></li><li><a href="/02-lost-updates/lost-updates/"><span class="n">2.2</span>Double dipping</a></li><li><a href="/02-lost-updates/daily-limit/"><span class="n">2.3</span>Playing with limits</a></li><li><a href="/02-lost-updates/repeatable-read/"><span class="n">2.4</span>A repeat performance</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Recovery</span><ol class="lessons"><li><a href="/03-wal/"><span class="n">3.1</span>Commit and crash</a></li><li class="on"><a href="/03-wal/before-commit/"><span class="n">3.2</span>Commitment issues</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Row versions</span><ol class="lessons"><li><a href="/04-mvcc/"><span class="n">4.1</span>Seeing double</a></li></ol></li></ol>
+<a class="nav-link" href="/transfer/">Transfer simulation</a>
+</aside>
+<main><p class="kicker">Recovery · Lesson 3.2</p><h1>Commitment issues</h1><div class="intro"><p>Use sessions A and B. After the previous crash, reconnect both sessions using the instructions in <a href="/02-lost-updates/">Who's watching?</a> This lesson resets the bank before starting.</p></div>
+<p class="note">psql variables vanish when the server dies, so we save the numbers we need to files in /tmp, which survives a restart. \g FILE writes a query's result to a file, and \set NAME <code>cat FILE</code> reads it back.</p>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Save where the WAL is now</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/trip_lsn</pre><textarea hidden>SELECT pg_current_wal_insert_lsn() \g (tuples_only=on format=unaligned) /tmp/trip_lsn</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Start a withdrawal and save its transaction ID. Don't commit.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80
+<span class="k">WHERE</span> id = 1
+<span class="k">RETURNING</span> balance;                                   <span class="x">-- 120</span>
+<span class="k">SELECT</span> pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
+<span class="m">\! cat /tmp/trip_xid</span></pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance = balance - 80
+WHERE id = 1
+RETURNING balance;                                   -- 120
+SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
+\! cat /tmp/trip_xid</textarea></div>
+<pre class="out">→ a number, like 1813: this transaction&#x27;s xid, as in the first recovery lesson.</pre></section>
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Meanwhile Jenny is paid $10, committed</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance + 10 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance = balance + 10 WHERE id = 2;</textarea></div>
+<p class="note">There's only one WAL for the whole server. B's <code>COMMIT</code> flushed it to disk, and that took A's <code>UPDATE</code> record along too. So A's uncommitted change is now on disk, in the WAL.</p>
+<div class="predict"><b>Predict</b><p>We crash PostgreSQL. A's change is in the WAL. Does it count? What are the two balances after the restart?</p></div></section>
+<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash and restart</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill acid-trip
+docker start acid-trip</pre><textarea hidden>docker kill acid-trip
+docker start acid-trip</textarea></div></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reconnect, reload the saved numbers, look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set lsn `cat /tmp/trip_lsn`</span>
+<span class="m">\set xid `cat /tmp/trip_xid`</span>
+<span class="m">\echo :lsn :xid</span></pre><textarea hidden>\set lsn `cat /tmp/trip_lsn`
+\set xid `cat /tmp/trip_xid`
+\echo :lsn :xid</textarea></div>
+<pre class="out">→ something like 0/41D2A1B0 1813</pre>
+<p class="note">If <code>xid</code> has a <code>SELECT</code> glued onto it, the lines got joined when you pasted: <code>\set</code> reads to the end of its line and joins everything it finds. Run the two <code>\set</code> lines again, one at a time.</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 200, Jenny 60</span></pre><textarea hidden>SELECT owner, balance FROM accounts ORDER BY id;     -- You 200, Jenny 60</textarea></div>
+<p class="note">Your withdrawal is gone. Jenny's $10 survived.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>But A's change WAS in the WAL. Here's every record stamped with A's xid:</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> start_lsn, xid, resource_manager <span class="k">AS</span> rmgr, record_type
+<span class="k">FROM</span> pg_get_wal_records_info(<span class="m">:&#x27;lsn&#x27;</span>, pg_current_wal_insert_lsn())
+<span class="k">WHERE</span> xid = <span class="m">:&#x27;xid&#x27;</span>::xid;</pre><textarea hidden>SELECT start_lsn, xid, resource_manager AS rmgr, record_type
+FROM pg_get_wal_records_info(:&#x27;lsn&#x27;, pg_current_wal_insert_lsn())
+WHERE xid = :&#x27;xid&#x27;::xid;</textarea></div>
+<pre class="out">  start_lsn  | xid  | rmgr | record_type
+ ------------+------+------+-------------
+  0/41D66040 | 1813 | Heap | HOT_UPDATE</pre>
+<p class="note">Compare with the first recovery lesson. There, the transaction wrote two records: the change (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's only the change. The <code>COMMIT</code> record is missing, because A never committed.</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_xact_status(<span class="m">:&#x27;xid&#x27;</span>::xid8);                        <span class="x">-- aborted</span></pre><textarea hidden>SELECT pg_xact_status(:&#x27;xid&#x27;::xid8);                        -- aborted</textarea></div>
+<p class="note">Recovery replayed A's <code>UPDATE</code> like everything else. But a change only counts if its transaction has a <code>COMMIT</code> record, and A's doesn't. So A's transaction is treated like a <code>ROLLBACK</code>: the $120 version of the row may still be stored, but queries can't see it. PostgreSQL can eventually reclaim that space for reuse.</p></section>
+<h2 class="part">What to take away</h2><ul class="takeaways"><li>A change can reach the WAL before it commits, but it isn't visible after recovery without a <code>COMMIT</code> record.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/03-wal/">← Commit and crash</a><a href="/04-mvcc/">Seeing double →</a></nav></main></div><script src="/trip.js"></script></body></html>

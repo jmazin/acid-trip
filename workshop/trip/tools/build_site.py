@@ -10,7 +10,7 @@ OUT = ROOT / "dist"
 LESSONS = sorted((TRIP / "exercises").glob("[0-9][0-9]_*.sql"))
 LESSON_URL = {p.stem[:2]: "/" + p.stem.replace("_", "-") + "/" for p in LESSONS}
 
-# Keep the original entry URLs while splitting the first two exercises into
+# Keep the original entry URLs while splitting exercises into
 # shorter, independently navigable lessons. Each tuple is (URL, title, parts).
 COURSE = [
     ("All or nothing", "01", [
@@ -24,11 +24,14 @@ COURSE = [
         ("/02-lost-updates/daily-limit/", "Playing with limits", (4,)),
         ("/02-lost-updates/repeatable-read/", "A repeat performance", (5,)),
     ]),
-    ("Recovery", "03", [("/03-wal/", "Write it down first", None)]),
+    ("Recovery", "03", [
+        ("/03-wal/", "Commit and crash", (1, 2)),
+        ("/03-wal/before-commit/", "Commitment issues", (3,)),
+    ]),
     ("Row versions", "04", [("/04-mvcc/", "Seeing double", None)]),
 ]
 
-# The first two exercise files produce several lessons, each with its own recap.
+# Split exercise files produce several lessons, each with its own recap.
 TAKEAWAYS = {
     "/01-all-or-nothing/": [
         "By default, a single statement runs as its own **atomic transaction**: all its changes happen together or none do.",
@@ -55,6 +58,13 @@ TAKEAWAYS = {
     "/02-lost-updates/repeatable-read/": [
         "Repeatable Read gives queries in a transaction a consistent snapshot while other transactions can commit changes.",
         "A conflicting update may be rejected; the application must roll back and retry the transaction.",
+    ],
+    "/03-wal/": [
+        "With the default durability settings, `COMMIT` waits for its WAL record to be flushed; the table page can be written later.",
+        "After a crash, PostgreSQL replays WAL as needed. A committed withdrawal survives recovery.",
+    ],
+    "/03-wal/before-commit/": [
+        "A change can reach the WAL before it commits, but it isn't visible after recovery without a `COMMIT` record.",
     ],
 }
 
@@ -468,6 +478,10 @@ def main():
                 intro = ('<p>Use sessions A and B. See '
                          '<a href="/02-lost-updates/">Who\'s watching?</a> '
                          'for connection instructions.</p>')
+            if url == '/03-wal/before-commit/':
+                intro = ('<p>Use sessions A and B. After the previous crash, reconnect both '
+                         'sessions using the instructions in <a href="/02-lost-updates/">'
+                         'Who\'s watching?</a> This lesson resets the bank before starting.</p>')
         content = ('<p class="kicker">{} · Lesson {}.{}</p><h1>{}</h1>'
                    '<div class="intro">{}</div>{}').format(
                        html.escape(group), group_num, lesson_num, html.escape(title), intro, body)
