@@ -291,16 +291,22 @@ ROLLBACK;
 SELECT balance FROM accounts WHERE id = 1;                 -- 120
 SELECT count(*), sum(amount) FROM receipts;                -- 1 | 80
 -- The limit is application logic; PostgreSQL doesn't enforce it automatically.
--- The lock makes the checks take turns. Plain reads can still proceed.
+-- Locking is one way to make the checks take turns. Plain reads can still proceed.
 
 
 -- Part 5 · Repeatable Read and retries -------------------------------------
 
 -- Section · Lock the account -------------------------------------------------
 
--- A daily report reads the account balance and today's withdrawal total in
--- separate queries. The two results should describe the same point in time.
--- One way to achieve that is to lock the account row before reading.
+-- Imagine a daily report that reads the balance, a withdrawal summary, and
+-- batches of receipts in separate queries. Withdrawals can happen while the
+-- report runs, but its results should describe the same point in time.
+--
+-- We'll use a simplified report: one query reads the balance and another reads
+-- today's withdrawal total. We could read both values in one SQL statement,
+-- which gets a consistent snapshot under Read Committed. For a report that
+-- needs separate queries, one way to keep them consistent is to lock the
+-- account row before reading.
 
 -- [A] Reset, start the report, and lock the account
 \i workshop/trip/reset.sql
@@ -335,7 +341,10 @@ COMMIT;
 -- The report was consistent, but the withdrawal had to wait for it to finish.
 -- Some reports can take a long time. Withdrawals from this account would be
 -- blocked until the report ends!
---
+
+-- Saving the balance in a variable wouldn't keep the later receipts query
+-- consistent with it.
+
 -- Can we get a consistent report without making the withdrawal wait?
 
 -- Section · A consistent snapshot ---------------------------------------------

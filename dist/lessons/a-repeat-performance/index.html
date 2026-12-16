@@ -11,7 +11,8 @@
 </aside>
 <main><p class="kicker">Isolation and concurrency · Lesson 2.4</p><h1>A repeat performance</h1><div class="intro"><p>Use sessions A and B. See <a href="/lessons/whos-watching/">Who's watching?</a> for connection instructions.</p></div>
 <h2 class="part subsection">Lock the account</h2>
-<p class="note">A daily report reads the account balance and today's withdrawal total in separate queries. The two results should describe the same point in time. One way to achieve that is to lock the account row before reading.</p>
+<p class="note">Imagine a daily report that reads the balance, a withdrawal summary, and batches of receipts in separate queries. Withdrawals can happen while the report runs, but its results should describe the same point in time.</p>
+<p class="note">We'll use a simplified report: one query reads the balance and another reads today's withdrawal total. We could read both values in one SQL statement, which gets a consistent snapshot under Read Committed. For a report that needs separate queries, one way to keep them consistent is to lock the account row before reading.</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, start the report, and lock the account</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
 <span class="k">SELECT</span> balance, statement_timestamp() <span class="k">AS</span> report_started_at
@@ -37,7 +38,9 @@ COMMIT;</textarea></div>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>The update has finished. Record the withdrawal and commit.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-B-1&#x27;</span>, 1, 80);
 <span class="k">COMMIT</span>;</pre><textarea hidden>INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-B-1&#x27;, 1, 80);
 COMMIT;</textarea></div>
-<p class="note">The report was consistent, but the withdrawal had to wait for it to finish. Some reports can take a long time. Withdrawals from this account would be blocked until the report ends!  Can we get a consistent report without making the withdrawal wait?</p></section>
+<p class="note">The report was consistent, but the withdrawal had to wait for it to finish. Some reports can take a long time. Withdrawals from this account would be blocked until the report ends!</p>
+<p class="note">Saving the balance in a variable wouldn't keep the later receipts query consistent with it.</p>
+<p class="note">Can we get a consistent report without making the withdrawal wait?</p></section>
 <h2 class="part subsection">A consistent snapshot</h2>
 <p class="note">We can change the transaction's isolation level from Read Committed to Repeatable Read. It uses the same snapshot for each query in the transaction. Let's try the report again while a withdrawal runs between its reads.</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, start a Repeatable Read report, and read the balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>

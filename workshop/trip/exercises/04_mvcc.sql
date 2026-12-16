@@ -58,7 +58,7 @@ UPDATE accounts SET balance = balance - 80 WHERE id = 1;
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  ctid  | xmin | xmax | balance
 -- -------+------+------+---------
--- (0,3) |  745 |    0 |     120
+--  (0,3) |  745 |    0 |     120
 
 -- A sees its own new version: slot 3, created by A (xid 745).
 
@@ -68,7 +68,7 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  ctid  | xmin | xmax | balance
 -- -------+------+------+---------
--- (0,1) |  740 |  745 |     200
+--  (0,1) |  740 |  745 |     200
 
 -- B doesn't wait, and it gets a DIFFERENT version: slot 1, the original.
 -- Its `xmax` says "replaced by 745", but 745 hasn't committed, so for B this
@@ -97,7 +97,7 @@ COMMIT;
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  ctid  | xmin | xmax | balance
 -- -------+------+------+---------
--- (0,3) |  745 |    0 |     120
+--  (0,3) |  745 |    0 |     120
 
 -- 745 committed, so now B sees slot 3.
 
@@ -148,7 +148,7 @@ SELECT pg_xact_status(:'xid'::xid8);        -- aborted
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  ctid  | xmin | xmax | balance
 -- -------+------+------+---------
--- (0,3) |  745 |  748 |     120
+--  (0,3) |  745 |  748 |     120
 
 -- You still see slot 3, even though its `xmax` says 748. 748 aborted, so
 -- that `xmax` doesn't count.

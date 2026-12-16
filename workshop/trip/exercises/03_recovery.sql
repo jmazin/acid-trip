@@ -50,15 +50,10 @@
 --   | Dirty: yes             |          |                        |
 --   +------------------------+          +------------------------+
 
--- [A] Check whether the page is dirty
-\set dirty 'SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(''accounts'') AND relforknumber = 0;'
-:dirty                                                     -- 0 | t
--- PostgreSQL loads table data into memory in 8 KB pages. `:dirty` checks the
--- `accounts` page: `t` means it has changed and needs to be written to the
--- data file; `f` means it isn't marked for writing. The reset usually leaves
--- page 0 dirty.
---
--- Background writes can make your results different.
+-- The reset inserted the starting balances, changing the page in memory.
+-- In this result, PostgreSQL hasn't written the $200 to the data file yet.
+-- The insert committed, so how could PostgreSQL recover the balance after
+-- a crash?
 
 -- Why keep changes in memory instead of writing them straight to storage?
 -- A transaction can change several table pages. Writing all those pages to
@@ -72,11 +67,33 @@
 -- can be written later. After a crash, PostgreSQL can use the WAL to recover
 -- committed changes.
 
+-- Here's a simplified picture of the reset. The WAL contains records of
+-- changes and commits, rather than a copy of the table:
+
+--   PostgreSQL memory       Storage
+--   +------------------+    +------------------------------------------------+
+--   | balance: $200    |    | accounts data file     write-ahead log           |
+--   | dirty: yes       |    | +------------------+   +----------------------+  |
+--   |                  |    | |                  |   | account change       |  |
+--   |                  |    | |                  |   | COMMIT (flushed)     |  |
+--   +------------------+    | +------------------+   +----------------------+  |
+--                           +------------------------------------------------+
+
 -- Before PostgreSQL 7.1 introduced WAL in 2001, PostgreSQL forced data
 -- modifications to disk before each commit. Some users disabled those
 -- flushes for speed, at the risk of corruption after a crash. The
 -- [7.1 release notes](https://www.postgresql.org/docs/7.1/release-7-1.html)
 -- describe how WAL improved performance.
+
+-- [A] Check whether the page is dirty
+\set dirty 'SELECT relblocknumber AS page, isdirty FROM pg_buffercache WHERE reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database()) AND relfilenode = pg_relation_filenode(''accounts'') AND relforknumber = 0;'
+:dirty                                                     -- 0 | t
+-- PostgreSQL loads table data into memory in 8 KB pages. `:dirty` checks the
+-- `accounts` page: `t` means it has changed and needs to be written to the
+-- data file; `f` means it isn't marked for writing. The reset usually leaves
+-- page 0 dirty.
+--
+-- Background writes can make your results different.
 
 -- [A] Force a checkpoint, then look again
 CHECKPOINT;
@@ -119,6 +136,14 @@ SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 -- bigger one. An LSN such as `0/1A36D50` represents one position in the WAL.
 -- We'll use it to find the records written by our transaction. For details on
 -- the format, see the [PostgreSQL documentation](https://www.postgresql.org/docs/17/datatype-pg-lsn.html).
+
+-- For example, the WAL might look like this (your positions will differ):
+
+--   LSN              WAL record
+--   0/41D27C10  -->  account update
+--   0/41D29D48  -->  COMMIT
+
+-- The LSN marks where a record starts; it isn't the record itself.
 
 -- Two functions report LSNs we use here:
 --   pg_current_wal_insert_lsn()  where the next WAL record will go (in RAM)

@@ -32,13 +32,13 @@ UPDATE accounts SET balance = balance - 80 WHERE id = 1;
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
 <pre class="out"> ctid  | xmin | xmax | balance
 -------+------+------+---------
-(0,3) |  745 |    0 |     120</pre>
+ (0,3) |  745 |    0 |     120</pre>
 <p class="note">A sees its own new version: slot 3, created by A (xid 745).</p>
 <div class="predict"><b>Predict</b><p>B reads the same row now. Does it wait? What does it see?</p></div></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Read the balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
 <pre class="out"> ctid  | xmin | xmax | balance
 -------+------+------+---------
-(0,1) |  740 |  745 |     200</pre>
+ (0,1) |  740 |  745 |     200</pre>
 <p class="note">B doesn't wait, and it gets a DIFFERENT version: slot 1, the original. Its <code>xmax</code> says "replaced by 745", but 745 hasn't committed, so for B this is still the current version.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Both versions are physically on the page</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:page</span></pre><textarea hidden>:page</textarea></div>
 <pre class="out"> slot | lp_flags | xmin | xmax | ctid
@@ -51,7 +51,7 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Read again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
 <pre class="out"> ctid  | xmin | xmax | balance
 -------+------+------+---------
-(0,3) |  745 |    0 |     120</pre>
+ (0,3) |  745 |    0 |     120</pre>
 <p class="note">745 committed, so now B sees slot 3.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What did COMMIT change on the page?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:page</span>                                      <span class="x">-- the same three slots as before</span></pre><textarea hidden>:page                                      -- the same three slots as before</textarea></div>
 <p class="note">Nothing. <code>COMMIT</code> didn't touch the rows at all. It only recorded "745 committed". A later Read Committed query can now see slot 3.  Slot 1 is an old version, but it still takes up space. A transaction with an older snapshot might still need it; in this exercise, none does.</p></section>
@@ -83,7 +83,7 @@ SELECT pg_current_xact_id() AS xid \gset</textarea></div>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
 <pre class="out"> ctid  | xmin | xmax | balance
 -------+------+------+---------
-(0,3) |  745 |  748 |     120</pre>
+ (0,3) |  745 |  748 |     120</pre>
 <p class="note">You still see slot 3, even though its <code>xmax</code> says 748. 748 aborted, so that <code>xmax</code> doesn't count.  The old row version is still available after <code>ROLLBACK</code>. Other transactions ignore the uncommitted version, preserving the all-or-nothing behavior from the all-or-nothing lessons.</p></section>
 <h2 class="part">What to take away</h2>
 <ul class="takeaways"><li>An <code>UPDATE</code> creates a new row version. Readers use transaction outcomes to choose a visible version without waiting for a concurrent update.</li><li>Old versions can remain on the page until <code>VACUUM</code> reclaims their space.</li></ul>
