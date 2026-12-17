@@ -31,24 +31,6 @@ COURSE = [
     ("Row versions", "04", [("/lessons/seeing-double/", "Seeing double", None)]),
 ]
 
-# Redirect older published lesson URLs to their current names.
-LEGACY_URLS = {
-    '/01-all-or-nothing/': '/lessons/one-statement-two-rows/',
-    '/01-all-or-nothing/transfers/': '/lessons/wrap-it-up/',
-    '/01-all-or-nothing/errors/': '/lessons/that-was-a-mistake/',
-    '/lessons/know-when-to-pull-out/': '/lessons/that-was-a-mistake/',
-    '/lessons/when-to-pull-out/': '/lessons/that-was-a-mistake/',
-    '/lessons/mistakes-happen/': '/lessons/that-was-a-mistake/',
-    '/01-all-or-nothing/you-are-the-app/': '/lessons/make-sure-it-counts/',
-    '/02-lost-updates/': '/lessons/whos-watching/',
-    '/02-lost-updates/lost-updates/': '/lessons/double-dipping/',
-    '/02-lost-updates/daily-limit/': '/lessons/playing-with-limits/',
-    '/02-lost-updates/repeatable-read/': '/lessons/a-repeat-performance/',
-    '/03-wal/': '/lessons/commit-and-crash/',
-    '/03-wal/before-commit/': '/lessons/commitment-issues/',
-    '/04-mvcc/': '/lessons/seeing-double/',
-}
-
 # Split exercise files produce several lessons, each with its own recap.
 TAKEAWAYS = {
     "/lessons/one-statement-two-rows/": [
@@ -534,16 +516,6 @@ def main():
         target = OUT / url.strip('/')
         target.mkdir(parents=True, exist_ok=True)
         (target / "index.html").write_text(page(title, content, url), encoding="utf-8")
-    for old_url, new_url in LEGACY_URLS.items():
-        target = OUT / old_url.strip('/')
-        target.mkdir(parents=True, exist_ok=True)
-        (target / 'index.html').write_text(
-            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<meta http-equiv="refresh" content="0; url={0}">'
-            '<link rel="canonical" href="{0}"><title>Lesson moved</title></head>'
-            '<body><p>This lesson has moved. <a href="{0}">Open the lesson</a>.'
-            '</p></body></html>'.format(html.escape(new_url, quote=True)), encoding='utf-8')
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     overview = render_markdown(readme)
     overview = overview.replace('<h1>ACID Trip</h1>', '<h1 class="home-title">ACID Trip<img src="/favicon.svg" alt="" width="40" height="40"></h1>', 1)
