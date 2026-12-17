@@ -80,6 +80,7 @@ ul:has(>li>input[type=checkbox]){list-style:none;padding-left:4px}
 blockquote{margin:10px 0;padding:6px 14px;border-left:4px solid #bfd0d9;color:#425d70}
 .pn{display:flex;justify-content:space-between;gap:12px;margin:34px 0 10px;border-top:1px solid #d5e1e6;padding-top:16px}
 .pn a{font-weight:650;text-decoration:none}
+.credit{margin:40px 0 10px;font-size:14px;color:#5b6b73}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin:22px 0}
 .tile{display:flex;flex-direction:column;gap:3px;background:white;border:1px solid #d5e1e6;border-radius:12px;padding:12px 14px;text-decoration:none;color:#172d40;transition:box-shadow .2s,border-color .2s}
 .tile:hover{border-color:#1c806b;box-shadow:0 0 0 3px #cdeee2}

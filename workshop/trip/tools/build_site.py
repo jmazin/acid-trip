@@ -466,7 +466,7 @@ def page(title, content, active=None):
 <a class="nav-link" href="/">Lessons</a><ol class="lessons">{nav}</ol>
 <a class="nav-link" href="/transfer/">Transfer simulation</a>
 </aside>
-<main>{content}</main></div><script src="/trip.js"></script></body></html>""".format(
+<main>{content}<p class="credit">Made by <a href="https://www.learningtwice.com/">Jon Mazin</a>, software engineer and educator. Want a workshop like this for your team? <a href="https://www.learningtwice.com/#work-with-me">Get in touch</a>.</p></main></div><script src="/trip.js"></script></body></html>""".format(
         title=html.escape(title), nav=nav, content=content)
 
 
