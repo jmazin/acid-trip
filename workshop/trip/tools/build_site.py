@@ -429,7 +429,7 @@ def render_markdown(text):
                 flush()
             paragraph.append(line.strip()
                              .replace('(docs/docker.md)', '(/docker/)')
-                             .replace('(https://acid-trip-pgsql.vercel.app/lessons/one-statement-two-rows/)',
+                             .replace('(https://acid-trip.learningtwice.com/lessons/one-statement-two-rows/)',
                                       '(/lessons/one-statement-two-rows/)'))
         i += 1
     flush()

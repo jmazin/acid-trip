@@ -81,6 +81,6 @@ docker stop acid-trip
 
 You can start it again later with `docker start acid-trip`.
 
-[Start the first lesson: One statement, two rows](https://acid-trip-pgsql.vercel.app/lessons/one-statement-two-rows/)
+[Start the first lesson: One statement, two rows](https://acid-trip.learningtwice.com/lessons/one-statement-two-rows/)
 
 \* **A note on *consistency*:** Unlike atomicity, isolation, and durability, consistency isn't a guarantee transactions provide on their own. The database can enforce constraints and provide transaction guarantees, but the application must define and preserve its own rules. Martin Kleppmann discusses this distinction in [Designing Data-Intensive Applications](https://dataintensive.net/).
