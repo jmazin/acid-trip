@@ -9,7 +9,7 @@ SELECT current_database() = 'acid_trip' AS in_acid_trip \gset
 \if :in_acid_trip
 \set QUIET 1
 SET client_min_messages = warning;
-DROP TABLE IF EXISTS receipts, transfers, accounts;
+DROP TABLE IF EXISTS trip_cards, receipts, transfers, accounts;
 
 -- Money is stored as whole dollars for this workshop. CHECK: no account may go negative.
 CREATE TABLE accounts (

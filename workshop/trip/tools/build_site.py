@@ -15,14 +15,14 @@ COURSE = [
     ("All or nothing", "01", [
         ("/lessons/one-statement-two-rows/", "One statement, two rows", (1,)),
         ("/lessons/wrap-it-up/", "Wrap it up", (2, 3)),
-        ("/lessons/that-was-a-mistake/", "That was a mistake", (4,)),
+        ("/lessons/this-was-a-mistake/", "This was a mistake", (4,)),
         ("/lessons/make-sure-it-counts/", "Make sure it counts", (5,)),
     ]),
     ("Isolation and concurrency", "02", [
         ("/lessons/whos-watching/", "Who's watching?", (1,)),
         ("/lessons/double-dipping/", "Double dipping", (2, 3)),
-        ("/lessons/playing-with-limits/", "Playing with limits", (4,)),
-        ("/lessons/a-repeat-performance/", "A repeat performance", (5,)),
+        ("/lessons/locked-and-loaded/", "Locked and Loaded", (4,)),
+        ("/lessons/dont-harsh-my-snapshot/", "Don’t Harsh My Snapshot", (5,)),
     ]),
     ("Recovery", "03", [
         ("/lessons/commit-and-crash/", "Commit and crash", (1, 2)),
@@ -40,7 +40,7 @@ TAKEAWAYS = {
         "By default, each statement runs in its own transaction.",
         "`BEGIN` and `COMMIT` group the transfer's statements into one transaction.",
     ],
-    "/lessons/that-was-a-mistake/": [
+    "/lessons/this-was-a-mistake/": [
         "An error aborts the transaction. If you try to `COMMIT` it, PostgreSQL reports `ROLLBACK` and discards its changes. Applications normally issue `ROLLBACK` after an error.",
     ],
     "/lessons/make-sure-it-counts/": [
@@ -53,11 +53,11 @@ TAKEAWAYS = {
         "A saved calculation can become stale and overwrite another transaction's update.",
         "Calculating from the current balance inside the `UPDATE` avoids that lost update here.",
     ],
-    "/lessons/playing-with-limits/": [
-        "Concurrent checks can both approve withdrawals that together exceed the daily limit.",
-        "Locking the same account row before each check makes the withdrawals take turns.",
+    "/lessons/locked-and-loaded/": [
+        "Concurrent checks can approve cards that together exceed the account limit.",
+        "Locking the account row before each check makes the decisions take turns.",
     ],
-    "/lessons/a-repeat-performance/": [
+    "/lessons/dont-harsh-my-snapshot/": [
         "Repeatable Read gives queries in a transaction a consistent snapshot while other transactions can commit changes.",
         "A conflicting update may be rejected; the application must roll back and retry the transaction.",
     ],

@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Exercise 2 · Lost updates: when BEGIN and COMMIT aren't enough
 -- ============================================================================
--- Terminals: A and B (ATM A and ATM B).   Time: 25–30 min.   Level: introductory.
+-- Terminals: A and B (two concurrent sessions).   Time: 25–30 min.   Level: introductory.
 -- Your account has $200. Two ATMs try to withdraw money. The app
 -- reads the balance, works out the new balance in application code, and
 -- writes that number back. Each ATM also files a receipt.
@@ -197,100 +197,109 @@ SELECT count(*), sum(amount) FROM receipts;          -- 1 | 150
 -- The result would be negative, so the constraint rejects the update.
 
 
--- Part 4 · Lock the row before checking the daily limit ----------------------
+-- Part 4 · Lock the account before checking a limit --------------------------
 
--- Section · Two checks, one limit ---------------------------------------------
+-- Section · Two requests, one card limit --------------------------------------
 
--- For this example, the bank has a $100 daily withdrawal limit. The account has $200, so
--- it can afford two $80 withdrawals, but together they exceed the daily limit.
--- The app checks today's receipts before it approves a withdrawal.
--- We'll play the app and decide whether to proceed after each check.
+-- The atomic UPDATE protected a balance by calculating from the current row.
+-- Now imagine the bank allows at most two active debit cards per account.
+-- Your account already has one. Each new card gets its own row: issuing a card
+-- doesn't update the account balance.
+--
+-- The app inserts a card, then checks the count inside the transaction. If the
+-- count exceeds two, it rolls back; otherwise, it commits. We'll play the app.
 
 -- [A] Reset the bank
 \i workshop/trip/reset.sql
 
--- [A] ATM A checks today's total
+-- [A] Create the active cards table and add the existing card
+CREATE TABLE trip_cards (
+  card_id text PRIMARY KEY,
+  account_id int NOT NULL REFERENCES accounts(id)
+);
+INSERT INTO trip_cards (card_id, account_id) VALUES ('existing', 1);
+
+-- [A] Check the starting cards
+SELECT card_id, account_id FROM trip_cards;
+--  card_id  | account_id
+-- ----------+------------
+--  existing |          1
+
+-- [A] Issue a new card
 BEGIN;
-SELECT COALESCE(sum(amount), 0) AS withdrawn_today FROM receipts
-WHERE account_id = 1 AND created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day';
---  withdrawn_today
--- -----------------
---                0
+INSERT INTO trip_cards (card_id, account_id) VALUES ('card-A', 1);
 
--- [B] ATM B checks before A records a withdrawal
+-- [B] Issue another card before A commits
 BEGIN;
-SELECT COALESCE(sum(amount), 0) AS withdrawn_today FROM receipts
-WHERE account_id = 1 AND created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day';
---  withdrawn_today
--- -----------------
---                0
+INSERT INTO trip_cards (card_id, account_id) VALUES ('card-B', 1);
 
--- Both checks say $80 is within the limit. Each app decides to proceed.
+-- [A] Count the account's active cards before committing
+SELECT count(*) AS active_cards FROM trip_cards WHERE account_id = 1;
+--  active_cards
+-- --------------
+--             2
 
--- [A] ATM A withdraws, records the receipt, and commits
-UPDATE accounts SET balance = balance - 80 WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
+-- [B] Count before committing
+SELECT count(*) AS active_cards FROM trip_cards WHERE account_id = 1;
+--  active_cards
+-- --------------
+--             2
+
+-- Each transaction sees its own new card, but not the other's uncommitted
+-- card. Both counts are within the limit, so both apps decide to commit.
+
+-- [A] Commit
 COMMIT;
 
--- [B] ATM B proceeds based on its earlier check
-UPDATE accounts SET balance = balance - 80 WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-B-1', 1, 80);
+-- [B] Commit
 COMMIT;
 
 -- [A] Check the result
-SELECT balance FROM accounts WHERE id = 1;                 -- 40
-SELECT count(*), sum(amount) FROM receipts;                -- 2 | 160
--- Both withdrawals were affordable, but together they exceeded the $100
--- daily limit. The balance constraint doesn't check the receipts.
-
--- The app could instead check the total after inserting the receipt but before
--- `COMMIT`, and roll back if it exceeds the limit. But there's another way to
--- check the limit before making any changes.
+SELECT count(*) AS active_cards FROM trip_cards WHERE account_id = 1;  -- 3
+-- The account now has three cards. Checking inside each transaction didn't
+-- prevent the race: the requests inserted different rows.
+--
+-- If both requests used the same card ID, the primary key would stop both
+-- from committing it. But unique card IDs don't enforce a limit on how many
+-- cards an account can have.
 
 -- Section · Lock before checking ----------------------------------------------
 
--- Each ATM can first lock the same account row, *then* check the receipts.
--- The second ATM's locking read waits until the first transaction ends. We can
--- do this with `SELECT ... FOR UPDATE`.
---
--- This works only if every withdrawal uses `FOR UPDATE` before checking: a
--- plain `SELECT` still reads without waiting.
+-- Each request can first lock the account row with `SELECT ... FOR UPDATE`,
+-- then count its cards. The second request waits for the first transaction to
+-- finish before checking. Every card request must follow this same process.
 
--- [A] Reset and try again
-\i workshop/trip/reset.sql
+-- [A] Remove the new cards and try again
+DELETE FROM trip_cards WHERE card_id IN ('card-A', 'card-B');
 
--- [A] Lock the account, then check today's total
+-- [A] Lock the account, then count its cards
 BEGIN;
-SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;
-SELECT COALESCE(sum(amount), 0) AS withdrawn_today FROM receipts
-WHERE account_id = 1 AND created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day';
---  withdrawn_today
--- -----------------
---                0
+SELECT id FROM accounts WHERE id = 1 FOR UPDATE;
+SELECT count(*) AS active_cards FROM trip_cards WHERE account_id = 1;
+--  active_cards
+-- --------------
+--             1
 
 -- [B] ⏳ Try to lock the same account. This waits for A.
 BEGIN;
-SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;
+SELECT id FROM accounts WHERE id = 1 FOR UPDATE;
 
--- [A] Withdraw $80, record the receipt, and commit
-UPDATE accounts SET balance = balance - 80 WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount) VALUES ('ATM-A-1', 1, 80);
+-- [A] Issue the second card and commit
+INSERT INTO trip_cards (card_id, account_id) VALUES ('card-A', 1);
 COMMIT;
 
--- [B] The lock is acquired. Now check today's total.
-SELECT COALESCE(sum(amount), 0) AS withdrawn_today FROM receipts
-WHERE account_id = 1 AND created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day';
---  withdrawn_today
--- -----------------
---               80
+-- [B] The lock is acquired. Now count the cards.
+SELECT count(*) AS active_cards FROM trip_cards WHERE account_id = 1;
+--  active_cards
+-- --------------
+--             2
 
--- Another $80 would exceed the $100 limit, so the app declines and rolls back.
+-- The account is at its limit, so the app declines and rolls back.
 ROLLBACK;
 
 -- [A] Check the result
-SELECT balance FROM accounts WHERE id = 1;                 -- 120
-SELECT count(*), sum(amount) FROM receipts;                -- 1 | 80
--- The limit is application logic; PostgreSQL doesn't enforce it automatically.
+SELECT count(*) AS active_cards FROM trip_cards WHERE account_id = 1;  -- 2
+-- The card limit is application logic; PostgreSQL doesn't enforce it here.
 -- Locking is one way to make the checks take turns. Plain reads can still proceed.
 
 
@@ -298,15 +307,17 @@ SELECT count(*), sum(amount) FROM receipts;                -- 1 | 80
 
 -- Section · Lock the account -------------------------------------------------
 
--- Imagine a daily report that reads the balance, a withdrawal summary, and
--- batches of receipts in separate queries. Withdrawals can happen while the
--- report runs, but its results should describe the same point in time.
+-- A lock can coordinate checks, but it can also make other transactions wait.
+-- Now imagine a report that reads the balance, a withdrawal summary, and
+-- batches of receipts in *separate queries*. We want withdrawals to continue
+-- while it runs, but the report should reflect one point in time: withdrawals
+-- committed after that point should be left out.
 --
--- We'll use a simplified report: one query reads the balance and another reads
--- today's withdrawal total. We could read both values in one SQL statement,
--- which gets a consistent snapshot under Read Committed. For a report that
--- needs separate queries, one way to keep them consistent is to lock the
--- account row before reading.
+-- We'll need two queries: one reads the balance, the other the withdrawal total.
+-- These *could* be combined in one statement, which gets a consistent snapshot
+-- under Read Committed, but real reports may need several queries. One way to
+-- keep those queries consistent is to lock the account row before reading with
+-- `SELECT ... FOR UPDATE`.
 
 -- [A] Reset, start the report, and lock the account
 \i workshop/trip/reset.sql
