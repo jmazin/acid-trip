@@ -25,7 +25,7 @@ COURSE = [
         ("/lessons/dont-harsh-my-snapshot/", "Don’t Harsh My Snapshot", (5,)),
     ]),
     ("Recovery", "03", [
-        ("/lessons/commit-and-crash/", "Commit and crash", (1, 2)),
+        ("/lessons/crashing-out/", "Crashing out", (1, 2)),
         ("/lessons/commitment-issues/", "Commitment issues", (3,)),
     ]),
     ("Row versions", "04", [("/lessons/seeing-double/", "Seeing double", None)]),
@@ -61,7 +61,7 @@ TAKEAWAYS = {
         "Repeatable Read gives queries in a transaction a consistent snapshot while other transactions can commit changes.",
         "A conflicting update may be rejected; the application must roll back and retry the transaction.",
     ],
-    "/lessons/commit-and-crash/": [
+    "/lessons/crashing-out/": [
         "With the default durability settings, `COMMIT` waits for its WAL record to be flushed; the table page can be written later.",
         "After a crash, PostgreSQL replays WAL as needed. A committed withdrawal survives recovery.",
     ],
