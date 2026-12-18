@@ -236,7 +236,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 --   $ docker start acid-trip
 
 -- [Shell] Wait a few seconds, then read the log
---   $ docker logs --tail 10 acid-trip 2>&1
+--   $ docker logs --tail 10 acid-trip
 -- database system was not properly shut down; automatic recovery in progress
 -- redo starts at 0/…
 -- invalid record length at 0/…: expected at least 24, got 0
