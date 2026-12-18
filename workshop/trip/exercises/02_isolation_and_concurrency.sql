@@ -353,9 +353,6 @@ COMMIT;
 -- Some reports can take a long time. Withdrawals from this account would be
 -- blocked until the report ends!
 
--- Saving the balance in a variable wouldn't keep the later receipts query
--- consistent with it.
-
 -- Can we get a consistent report without making the withdrawal wait?
 
 -- Section · A consistent snapshot ---------------------------------------------

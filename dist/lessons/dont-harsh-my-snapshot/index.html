@@ -39,7 +39,6 @@ COMMIT;</textarea></div>
 <span class="k">COMMIT</span>;</pre><textarea hidden>INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-B-1&#x27;, 1, 80);
 COMMIT;</textarea></div>
 <p class="note">The report was consistent, but the withdrawal had to wait for it to finish. Some reports can take a long time. Withdrawals from this account would be blocked until the report ends!</p>
-<p class="note">Saving the balance in a variable wouldn't keep the later receipts query consistent with it.</p>
 <p class="note">Can we get a consistent report without making the withdrawal wait?</p></section>
 <h2 class="part subsection">A consistent snapshot</h2>
 <p class="note">We can change the transaction's isolation level from Read Committed to Repeatable Read. It uses the same snapshot for each query in the transaction. Let's try the report again while a withdrawal runs between its reads.</p>
