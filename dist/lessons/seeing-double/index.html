@@ -11,19 +11,16 @@
 </aside>
 <main><p class="kicker">Row versions · Lesson 4.1</p><h1>Seeing double</h1><div class="intro"><p>This lesson uses sessions A and B. See <a href="/lessons/whos-watching/">the isolation lessons</a> for how to open them. This lesson takes a closer look at how PostgreSQL keeps multiple row versions.</p>
 <p>The problem: ATM A is halfway through a withdrawal. It has changed your balance to $120 but hasn't committed. ATM B reads your balance right now. It doesn't wait, and it sees $200. But A already changed the row. Where does B's $200 come from?</p>
-<p>The answer: an <code>UPDATE</code> creates a new version of the row and leaves the old one in place. Each reader picks the version it's allowed to see. That's MVCC: multiversion concurrency control.</p>
-<p>Every row version carries hidden columns that help PostgreSQL decide what a query can see. <code>xmin</code> is the transaction ID (xid) that created the version. <code>xmax</code> identifies a transaction that replaced or deleted it; zero means none has done so. It can also be used for row locks.</p>
-<p><code>ctid</code> identifies a physical location as (page, slot). In the page view below, an old version's <code>ctid</code> can point to its replacement.</p>
-<p>Every transaction that changes data gets an xid. Postgres keeps a record of each xid's outcome: in progress, committed or aborted.</p>
-<p>The rule, roughly: you see a version if its <code>xmin</code> committed and its <code>xmax</code> didn't. (Your snapshot decides which commits count for you. That's the difference between Read Committed and Repeatable Read in the isolation lessons.)</p></div><section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Set up the page shortcut</h3><p class="note">Run this in A to define a shortcut we'll use in the exercise:</p>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set page &#x27;SELECT lp AS slot, lp_flags, t_xmin AS xmin, t_xmax AS xmax, t_ctid AS ctid FROM heap_page_items(get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0));&#x27;</span></pre><textarea hidden>\set page &#x27;SELECT lp AS slot, lp_flags, t_xmin AS xmin, t_xmax AS xmax, t_ctid AS ctid FROM heap_page_items(get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0));&#x27;</textarea></div>
-<p class="note"><code>:page</code> lists every row version physically on the <code>accounts</code> page, whether anyone can see it or not. <code>heap_page_items</code> is from the <code>pageinspect</code> extension.</p></section>
+<p>The answer: an <code>UPDATE</code> creates a new version of the row and leaves the old one in place. Each reader picks the version it's allowed to see. That's MVCC: multiversion concurrency control.</p></div><section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Set up the page shortcut</h3><p class="note">This query looks complicated, but don't worry about how it works. We'll focus on what it shows. Run it in A to define a shortcut we'll use in the exercise:</p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set page &#x27;WITH current_xid AS (SELECT pg_snapshot_xmax(pg_current_snapshot())::text::numeric AS next_xid) SELECT lp AS slot, format(&#x27;&#x27;(0,%s)&#x27;&#x27;, lp)::tid AS location, lp_flags, t_xmin AS xmin, t_xmax AS xmax, t_ctid AS stored_ctid, CASE WHEN lp_flags = 2 THEN format(&#x27;&#x27;(0,%s)&#x27;&#x27;, lp_off)::tid END AS redirects_to, CASE WHEN t_xmin::text::numeric &gt;= 3 THEN pg_xact_status((next_xid - mod(next_xid, 4294967296) + t_xmin::text::numeric - CASE WHEN t_xmin::text::numeric &gt; mod(next_xid, 4294967296) THEN 4294967296 ELSE 0 END)::text::xid8) END AS xmin_status FROM heap_page_items(get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) CROSS JOIN current_xid;&#x27;</span></pre><textarea hidden>\set page &#x27;WITH current_xid AS (SELECT pg_snapshot_xmax(pg_current_snapshot())::text::numeric AS next_xid) SELECT lp AS slot, format(&#x27;&#x27;(0,%s)&#x27;&#x27;, lp)::tid AS location, lp_flags, t_xmin AS xmin, t_xmax AS xmax, t_ctid AS stored_ctid, CASE WHEN lp_flags = 2 THEN format(&#x27;&#x27;(0,%s)&#x27;&#x27;, lp_off)::tid END AS redirects_to, CASE WHEN t_xmin::text::numeric &gt;= 3 THEN pg_xact_status((next_xid - mod(next_xid, 4294967296) + t_xmin::text::numeric - CASE WHEN t_xmin::text::numeric &gt; mod(next_xid, 4294967296) THEN 4294967296 ELSE 0 END)::text::xid8) END AS xmin_status FROM heap_page_items(get_raw_page(&#x27;&#x27;accounts&#x27;&#x27;, 0)) CROSS JOIN current_xid;&#x27;</textarea></div>
+<p class="note"><code>:page</code> lists every row version physically on the <code>accounts</code> page, whether anyone can see it or not. <code>location</code> is the page and slot; <code>stored_ctid</code> can point to a replacement. <code>redirects_to</code> shows where a redirect slot leads. <code>xmin_status</code> shows the creating transaction’s status, not whether this row version is visible. <code>heap_page_items</code> is from the <code>pageinspect</code> extension; <code>pg_xact_status()</code> supplies the status.</p></section>
 <h2 class="part">Part 1 · A writes, B reads</h2>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, and look at the page</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Look at the page</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:page</span></pre><textarea hidden>:page</textarea></div>
-<pre class="out"> slot | lp_flags | xmin | xmax | ctid
-    1 |        1 |  740 |    0 | (0,1)      ← You, $200
-    2 |        1 |  740 |    0 | (0,2)      ← Jenny, $50</pre>
+<pre class="out"> slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
+    1 | (0,1)    |        1 |  740 |    0 | (0,1)       |              | committed   ← You, $200
+    2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed   ← Jenny, $50</pre>
+<p class="note">Every row version carries hidden columns that help PostgreSQL decide what a query can see. <code>xmin</code> is the transaction ID (xid) that created the version. <code>xmax</code> identifies a transaction that replaced or deleted it; zero means none has done so. It can also be used for row locks.  <code>ctid</code> identifies a physical location as (page, slot). A <code>SELECT ctid</code> returns the location of the version it sees. In <code>:page</code>, <code>location</code> shows each slot's location, while <code>stored_ctid</code> can point to a replacement.  Every transaction that changes data gets an xid. Postgres keeps a record of each xid's outcome: in progress, committed or aborted.  The rule, roughly: you see a version if its <code>xmin</code> committed and its <code>xmax</code> didn't. (Your snapshot decides which commits count for you. That's the difference between Read Committed and Repeatable Read in the isolation lessons.)</p>
 <p class="note">Two rows, two versions, both created by the reset's INSERT (xid 740 here; your numbers will differ). <code>lp_flags</code> 1 means a normal row version.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Start a withdrawal. Don't commit.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
 <span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80 <span class="k">WHERE</span> id = 1;
@@ -34,18 +31,24 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
 -------+------+------+---------
  (0,3) |  745 |    0 |     120</pre>
 <p class="note">A sees its own new version: slot 3, created by A (xid 745).</p>
-<div class="predict"><b>Predict</b><p>B reads the same row now. Does it wait? What does it see?</p></div></section>
+<p class="note"><strong>Note:</strong> <code>ctid</code>, <code>xmin</code>, and <code>xmax</code> are <a href="https://www.postgresql.org/docs/17/ddl-system-columns.html" target="_blank" rel="noopener">system columns</a>.</p>
+<div class="predict"><b>Predict</b><p>B reads the same row now. What does it see?</p></div></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Read the balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
 <pre class="out"> ctid  | xmin | xmax | balance
 -------+------+------+---------
  (0,1) |  740 |  745 |     200</pre>
-<p class="note">B doesn't wait, and it gets a DIFFERENT version: slot 1, the original. Its <code>xmax</code> says "replaced by 745", but 745 hasn't committed, so for B this is still the current version.</p></section>
+<p class="note">B gets a DIFFERENT version: slot 1, the original. Its <code>xmax</code> says "replaced by 745", but 745 hasn't committed, so for B this is still the current version.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Both versions are physically on the page</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:page</span></pre><textarea hidden>:page</textarea></div>
-<pre class="out"> slot | lp_flags | xmin | xmax | ctid
-    1 |        1 |  740 |  745 | (0,3)      ← You, $200: replaced by 745
-    2 |        1 |  740 |    0 | (0,2)      ← Jenny
-    3 |        1 |  745 |    0 | (0,3)      ← You, $120: created by 745</pre>
-<p class="note">Two rows, three versions. Slot 1's <code>ctid</code> points at slot 3: "my newer version is over there." The <code>UPDATE</code> never touched slot 1's balance. It only stamped slot 1's <code>xmax</code> and added slot 3.  A normal <code>SELECT</code> can read the old version without waiting for A's update.</p></section>
+<pre class="out"> slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
+    1 | (0,1)    |        1 |  740 |  745 | (0,3)       |              | committed   ← You, $200
+    2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed   ← Jenny
+    3 | (0,3)    |        1 |  745 |    0 | (0,3)       |              | in progress ← You, $120</pre>
+<p class="note">Two rows, three versions. The old version's <code>location</code> is <code>(0,1)</code>, but its <code>stored_ctid</code> points to its replacement at <code>(0,3)</code>. B's <code>SELECT ctid</code> showed <code>(0,1)</code> because B sees the old version. The <code>UPDATE</code> left its balance alone, stamped its <code>xmax</code>, and added the new version in slot 3.</p>
+<pre class="out">  Page 0, before A commits
+
+  Slot 1: $200  ──points to──▶  Slot 3: $120
+  B sees this                   A sees this</pre>
+<p class="note">A normal <code>SELECT</code> can read the old version without waiting for A's update.</p></section>
 <h2 class="part">Part 2 · Commit, then clean up</h2>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Commit the withdrawal</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Read again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
@@ -53,38 +56,48 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
 -------+------+------+---------
  (0,3) |  745 |    0 |     120</pre>
 <p class="note">745 committed, so now B sees slot 3.</p></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What did COMMIT change on the page?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:page</span>                                      <span class="x">-- the same three slots as before</span></pre><textarea hidden>:page                                      -- the same three slots as before</textarea></div>
-<p class="note">Nothing. <code>COMMIT</code> didn't touch the rows at all. It only recorded "745 committed". A later Read Committed query can now see slot 3.  Slot 1 is an old version, but it still takes up space. A transaction with an older snapshot might still need it; in this exercise, none does.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What did COMMIT change on the page?</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">:page</span>                                      <span class="x">-- same slots; xmin_status for 745 is now committed</span></pre><textarea hidden>:page                                      -- same slots; xmin_status for 745 is now committed</textarea></div>
+<p class="note"><code>COMMIT</code> didn't change the row versions. It recorded "745 committed", so the shortcut now shows that status. A later Read Committed query can see slot 3.  Slot 1 is an old version, but it still takes up space. A transaction with an older snapshot might still need it; in this exercise, none does.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>VACUUM clears out dead versions</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">VACUUM</span> accounts;
 <span class="m">:page</span></pre><textarea hidden>VACUUM accounts;
 :page</textarea></div>
-<pre class="out"> slot | lp_flags | xmin | xmax | ctid
-    1 |        2 |      |      |          ← only a signpost now
-    2 |        1 |  740 |    0 | (0,2)
-    3 |        1 |  745 |    0 | (0,3)</pre>
-<p class="note">The $200 version is gone. <code>lp_flags</code> 2 means "redirect": slot 1 just points to slot 3. It has to stay, because the index on id still points at slot 1: the <code>UPDATE</code> didn't add an index entry (the WAL exercise calls this a HOT update).</p></section>
+<pre class="out"> slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
+    1 | (0,1)    |        2 |      |      |             | (0,3)        |             ← signpost
+    2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed
+    3 | (0,3)    |        1 |  745 |    0 | (0,3)       |              | committed</pre>
+<p class="note">The $200 version is gone. <code>lp_flags</code> 2 means "redirect": slot 1 now points to slot 3, as <code>redirects_to</code> shows. It has to stay because the index on id still points at slot 1: the <code>UPDATE</code> didn't add an index entry (the WAL exercise calls this a HOT update).</p></section>
 <h2 class="part">Part 3 · What does ROLLBACK actually do?</h2>
 <div class="predict"><b>Predict</b><p>A updates the row, then rolls back. What's on the page afterwards?</p></div>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Update and roll back</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
 <span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 10 <span class="k">WHERE</span> id = 1;
-<span class="k">SELECT</span> pg_current_xact_id() <span class="k">AS</span> xid \gset</pre><textarea hidden>BEGIN;
+<span class="k">SELECT</span> pg_current_xact_id() <span class="k">AS</span> xid \gset
+<span class="m">\echo :xid</span></pre><textarea hidden>BEGIN;
 UPDATE accounts SET balance = balance - 10 WHERE id = 1;
-SELECT pg_current_xact_id() AS xid \gset</textarea></div>
+SELECT pg_current_xact_id() AS xid \gset
+\echo :xid</textarea></div>
+<pre class="out">→ a transaction ID, such as 748; yours will differ</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;
 <span class="m">:page</span></pre><textarea hidden>ROLLBACK;
 :page</textarea></div>
-<pre class="out"> slot | lp_flags | xmin | xmax | ctid
-    1 |        2 |      |      |
-    2 |        1 |  740 |    0 | (0,2)
-    3 |        1 |  745 |  748 | (0,4)      ← &quot;replaced by 748&quot;
-    4 |        1 |  748 |    0 | (0,4)      ← the $110 version, still here</pre>
-<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_xact_status(<span class="m">:&#x27;xid&#x27;</span>::xid8);        <span class="x">-- aborted</span></pre><textarea hidden>SELECT pg_xact_status(:&#x27;xid&#x27;::xid8);        -- aborted</textarea></div>
-<p class="note"><code>ROLLBACK</code> didn't touch the page either. The new version is still there, and slot 3 still says "replaced by 748". Postgres only recorded "748 aborted". Readers check that, and ignore slot 4: a version whose creator aborted never existed, as far as they're concerned. <code>VACUUM</code> removes it later.</p>
+<pre class="out"> slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
+    1 | (0,1)    |        2 |      |      |             | (0,3)        |
+    2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed
+    3 | (0,3)    |        1 |  745 |  748 | (0,4)       |              | committed   ← $120 version
+    4 | (0,4)    |        1 |  748 |    0 | (0,4)       |              | aborted     ← $110 version; ignored</pre>
+<p class="note"><code>ROLLBACK</code> didn't touch the page either. The new version is still there, and slot 3's <code>stored_ctid</code> still points to slot 4. Postgres recorded "748 aborted", as <code>xmin_status</code> shows for slot 4. Readers ignore that version; its space can be reclaimed later.</p>
+<pre class="out">  After ROLLBACK
+
+  Slot 3: $120  ──points to──▶  Slot 4: $110
+  Visible                       Aborted; ignored</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> ctid, xmin, xmax, balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;</textarea></div>
 <pre class="out"> ctid  | xmin | xmax | balance
 -------+------+------+---------
  (0,3) |  745 |  748 |     120</pre>
-<p class="note">You still see slot 3, even though its <code>xmax</code> says 748. 748 aborted, so that <code>xmax</code> doesn't count.  The old row version is still available after <code>ROLLBACK</code>. Other transactions ignore the uncommitted version, preserving the all-or-nothing behavior from the all-or-nothing lessons.</p></section>
+<p class="note">You still see slot 3, even though its <code>xmax</code> says 748. 748 aborted, so that <code>xmax</code> doesn't count. <code>SELECT ctid</code> shows its location, <code>(0,3)</code>; the page view's <code>stored_ctid</code> points to the aborted version at <code>(0,4)</code>.  The old row version is still available after <code>ROLLBACK</code>. Other transactions ignore the uncommitted version, preserving the all-or-nothing behavior from the all-or-nothing lessons.</p></section>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Vacuum and inspect the page again</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">VACUUM</span> accounts;
+<span class="m">:page</span></pre><textarea hidden>VACUUM accounts;
+:page</textarea></div>
+<p class="note">The aborted $110 version is no longer needed. <code>VACUUM</code> can reclaim its space; the exact slots and flags shown may vary. The $120 version remains the visible balance.</p></section>
 <h2 class="part">What to take away</h2>
 <ul class="takeaways"><li>An <code>UPDATE</code> creates a new row version. Readers use transaction outcomes to choose a visible version without waiting for a concurrent update.</li><li>Old versions can remain on the page until <code>VACUUM</code> reclaims their space.</li></ul>
 <p class="note">The WAL lesson uses the same rule to explain what happens to an uncommitted change after a crash.</p><nav class="pn" aria-label="Lesson navigation"><a href="/lessons/commitment-issues/">← Commitment issues</a></nav><p class="credit">Made by <a href="https://www.learningtwice.com/">Jon Mazin</a>, software engineer and educator. Want a workshop like this for your team? <a href="https://www.learningtwice.com/#work-with-me">Get in touch</a>.</p></main></div><script src="/trip.js"></script></body></html>

@@ -88,7 +88,7 @@ SELECT pg_current_xact_id() AS xid \gset
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div>
 <p class="note">That number is this transaction's ID, its <em>xid</em>. Every transaction that changes data gets one, and every WAL record it writes is stamped with it. That's how recovery connects a change to its COMMIT record: they carry the same xid. Postgres also keeps a small record of every xid's outcome (in progress, committed or aborted), which <code>pg_xact_status()</code> reads in the lesson about a crash before COMMIT.</p>
 <div class="predict"><b>Predict</b><p><code>COMMIT</code> has returned. Will the file read contain the $120 yet?</p></div></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What did this transaction write to the WAL, and is it on disk?</h3><p class="note">This query finds WAL records written by our transaction since <code>start_lsn</code>. <code>on_disk</code> shows whether each record ends at or before the flush LSN: <code>t</code> means it has been flushed; <code>f</code> means it hasn't yet.</p>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>What did this transaction write to the WAL, and is it on disk?</h3><p class="note">This query finds WAL records written by our transaction since <code>start_lsn</code>. <code>on_disk</code> shows whether each record ends at or before the flush LSN: <code>t</code> confirms it has been flushed.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> start_lsn, xid, resource_manager <span class="k">AS</span> rmgr, record_type,
        end_lsn &lt;= pg_current_wal_flush_lsn() <span class="k">AS</span> on_disk
 <span class="k">FROM</span> pg_get_wal_records_info(<span class="m">:&#x27;start_lsn&#x27;</span>, pg_current_wal_insert_lsn())
@@ -117,11 +117,9 @@ WHERE xid = :&#x27;xid&#x27;::xid;</textarea></div>
 <p class="note">The <code>SELECT</code> showed the $120 balance. If <code>in_ram</code> is true, <code>:has120</code> also found the $120 bytes in PostgreSQL's shared buffer. If <code>in_data_file</code> is false, this file read doesn't find them there yet. <code>COMMIT</code> waited for the WAL to be flushed, but it didn't have to wait for this table page to be written. PostgreSQL can write the page later, which helps keep commits fast.  Sometimes PostgreSQL writes the page before you check. You may see <code>in_data_file = t</code> and <code>isdirty = f</code>; the crash exercise still works.</p></section>
 <h2 class="part">Crash right after COMMIT</h2>
 <div class="predict"><b>Predict</b><p>We crash PostgreSQL now. After the restart, which balance will a query see: the original $200 or the committed $120?</p></div>
-<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash, restart, and read the log (wait a few seconds after start)</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill acid-trip
-docker start acid-trip
-docker logs --tail 10 acid-trip 2&gt;&amp;1</pre><textarea hidden>docker kill acid-trip
-docker start acid-trip
-docker logs --tail 10 acid-trip 2&gt;&amp;1</textarea></div>
+<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash PostgreSQL</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill acid-trip</pre><textarea hidden>docker kill acid-trip</textarea></div></section>
+<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Restart PostgreSQL</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker start acid-trip</pre><textarea hidden>docker start acid-trip</textarea></div></section>
+<section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Wait a few seconds, then read the log</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker logs --tail 10 acid-trip 2&gt;&amp;1</pre><textarea hidden>docker logs --tail 10 acid-trip 2&gt;&amp;1</textarea></div>
 <pre class="out">database system was not properly shut down; automatic recovery in progress
 redo starts at 0/…
 invalid record length at 0/…: expected at least 24, got 0

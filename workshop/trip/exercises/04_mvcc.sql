@@ -14,28 +14,18 @@
 -- old one in place. Each reader picks the version it's allowed to see. That's
 -- MVCC: multiversion concurrency control.
 --
--- Every row version carries hidden columns that help PostgreSQL decide what
--- a query can see. `xmin` is the transaction ID (xid) that created the version.
--- `xmax` identifies a transaction that replaced or deleted it; zero means
--- none has done so. It can also be used for row locks.
---
--- `ctid` identifies a physical location as (page, slot). In the page view
--- below, an old version's `ctid` can point to its replacement.
---
--- Every transaction that changes data gets an xid. Postgres keeps a record
--- of each xid's outcome: in progress, committed or aborted.
---
--- The rule, roughly: you see a version if its `xmin` committed and its `xmax`
--- didn't. (Your snapshot decides which commits count for you. That's the
--- difference between Read Committed and Repeatable Read in the isolation lessons.)
---
 -- [A] Set up the page shortcut
--- Run this in A to define a shortcut we'll use in the exercise:
+-- This query looks complicated, but don't worry about how it works. We'll focus
+-- on what it shows. Run it in A to define a shortcut we'll use in the exercise:
 
-\set page 'SELECT lp AS slot, lp_flags, t_xmin AS xmin, t_xmax AS xmax, t_ctid AS ctid FROM heap_page_items(get_raw_page(''accounts'', 0));'
+\set page 'WITH current_xid AS (SELECT pg_snapshot_xmax(pg_current_snapshot())::text::numeric AS next_xid) SELECT lp AS slot, format(''(0,%s)'', lp)::tid AS location, lp_flags, t_xmin AS xmin, t_xmax AS xmax, t_ctid AS stored_ctid, CASE WHEN lp_flags = 2 THEN format(''(0,%s)'', lp_off)::tid END AS redirects_to, CASE WHEN t_xmin::text::numeric >= 3 THEN pg_xact_status((next_xid - mod(next_xid, 4294967296) + t_xmin::text::numeric - CASE WHEN t_xmin::text::numeric > mod(next_xid, 4294967296) THEN 4294967296 ELSE 0 END)::text::xid8) END AS xmin_status FROM heap_page_items(get_raw_page(''accounts'', 0)) CROSS JOIN current_xid;'
 
 -- `:page` lists every row version physically on the `accounts` page, whether
--- anyone can see it or not. `heap_page_items` is from the `pageinspect` extension.
+-- anyone can see it or not. `location` is the page and slot; `stored_ctid`
+-- can point to a replacement. `redirects_to` shows where a redirect slot
+-- leads. `xmin_status` shows the creating transaction’s status, not whether
+-- this row version is visible. `heap_page_items` is from
+-- the `pageinspect` extension; `pg_xact_status()` supplies the status.
 
 
 -- Part 1 · A writes, B reads -------------------------------------------------
@@ -45,9 +35,25 @@
 
 -- [A] Look at the page
 :page
---  slot | lp_flags | xmin | xmax | ctid
---     1 |        1 |  740 |    0 | (0,1)      ← You, $200
---     2 |        1 |  740 |    0 | (0,2)      ← Jenny, $50
+--  slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
+--     1 | (0,1)    |        1 |  740 |    0 | (0,1)       |              | committed   ← You, $200
+--     2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed   ← Jenny, $50
+
+-- Every row version carries hidden columns that help PostgreSQL decide what
+-- a query can see. `xmin` is the transaction ID (xid) that created the version.
+-- `xmax` identifies a transaction that replaced or deleted it; zero means
+-- none has done so. It can also be used for row locks.
+--
+-- `ctid` identifies a physical location as (page, slot). A `SELECT ctid`
+-- returns the location of the version it sees. In `:page`, `location` shows
+-- each slot's location, while `stored_ctid` can point to a replacement.
+--
+-- Every transaction that changes data gets an xid. Postgres keeps a record
+-- of each xid's outcome: in progress, committed or aborted.
+--
+-- The rule, roughly: you see a version if its `xmin` committed and its `xmax`
+-- didn't. (Your snapshot decides which commits count for you. That's the
+-- difference between Read Committed and Repeatable Read in the isolation lessons.)
 
 -- Two rows, two versions, both created by the reset's INSERT (xid 740 here;
 -- your numbers will differ). `lp_flags` 1 means a normal row version.
@@ -62,7 +68,9 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 
 -- A sees its own new version: slot 3, created by A (xid 745).
 
--- PREDICT: B reads the same row now. Does it wait? What does it see?
+-- **Note:** `ctid`, `xmin`, and `xmax` are [system columns](https://www.postgresql.org/docs/17/ddl-system-columns.html).
+
+-- PREDICT: B reads the same row now. What does it see?
 
 -- [B] Read the balance
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
@@ -70,21 +78,27 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 -- -------+------+------+---------
 --  (0,1) |  740 |  745 |     200
 
--- B doesn't wait, and it gets a DIFFERENT version: slot 1, the original.
+-- B gets a DIFFERENT version: slot 1, the original.
 -- Its `xmax` says "replaced by 745", but 745 hasn't committed, so for B this
 -- is still the current version.
 
 -- [A] Both versions are physically on the page
 :page
---  slot | lp_flags | xmin | xmax | ctid
---     1 |        1 |  740 |  745 | (0,3)      ← You, $200: replaced by 745
---     2 |        1 |  740 |    0 | (0,2)      ← Jenny
---     3 |        1 |  745 |    0 | (0,3)      ← You, $120: created by 745
+--  slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
+--     1 | (0,1)    |        1 |  740 |  745 | (0,3)       |              | committed   ← You, $200
+--     2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed   ← Jenny
+--     3 | (0,3)    |        1 |  745 |    0 | (0,3)       |              | in progress ← You, $120
 
--- Two rows, three versions. Slot 1's `ctid` points at slot 3: "my newer
--- version is over there." The `UPDATE` never touched slot 1's balance. It
--- only stamped slot 1's `xmax` and added slot 3.
+-- Two rows, three versions. The old version's `location` is `(0,1)`, but its
+-- `stored_ctid` points to its replacement at `(0,3)`. B's `SELECT ctid` showed
+-- `(0,1)` because B sees the old version. The `UPDATE` left its balance alone,
+-- stamped its `xmax`, and added the new version in slot 3.
+
+--   Page 0, before A commits
 --
+--   Slot 1: $200  ──points to──▶  Slot 3: $120
+--   B sees this                   A sees this
+
 -- A normal `SELECT` can read the old version without waiting for A's update.
 
 
@@ -102,9 +116,9 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 -- 745 committed, so now B sees slot 3.
 
 -- [A] What did COMMIT change on the page?
-:page                                      -- the same three slots as before
--- Nothing. `COMMIT` didn't touch the rows at all. It only recorded "745
--- committed". A later Read Committed query can now see slot 3.
+:page                                      -- same slots; xmin_status for 745 is now committed
+-- `COMMIT` didn't change the row versions. It recorded "745 committed", so
+-- the shortcut now shows that status. A later Read Committed query can see slot 3.
 --
 -- Slot 1 is an old version, but it still takes up space. A transaction with
 -- an older snapshot might still need it; in this exercise, none does.
@@ -112,13 +126,14 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 -- [A] VACUUM clears out dead versions
 VACUUM accounts;
 :page
---  slot | lp_flags | xmin | xmax | ctid
---     1 |        2 |      |      |          ← only a signpost now
---     2 |        1 |  740 |    0 | (0,2)
---     3 |        1 |  745 |    0 | (0,3)
+--  slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
+--     1 | (0,1)    |        2 |      |      |             | (0,3)        |             ← signpost
+--     2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed
+--     3 | (0,3)    |        1 |  745 |    0 | (0,3)       |              | committed
 
--- The $200 version is gone. `lp_flags` 2 means "redirect": slot 1 just points
--- to slot 3. It has to stay, because the index on id still points at slot 1:
+-- The $200 version is gone. `lp_flags` 2 means "redirect": slot 1 now points
+-- to slot 3, as `redirects_to` shows. It has to stay because the index on id
+-- still points at slot 1:
 -- the `UPDATE` didn't add an index entry (the WAL exercise calls this a HOT
 -- update).
 
@@ -131,19 +146,25 @@ VACUUM accounts;
 BEGIN;
 UPDATE accounts SET balance = balance - 10 WHERE id = 1;
 SELECT pg_current_xact_id() AS xid \gset
+\echo :xid
+-- → a transaction ID, such as 748; yours will differ
 ROLLBACK;
 :page
---  slot | lp_flags | xmin | xmax | ctid
---     1 |        2 |      |      |
---     2 |        1 |  740 |    0 | (0,2)
---     3 |        1 |  745 |  748 | (0,4)      ← "replaced by 748"
---     4 |        1 |  748 |    0 | (0,4)      ← the $110 version, still here
-SELECT pg_xact_status(:'xid'::xid8);        -- aborted
+--  slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
+--     1 | (0,1)    |        2 |      |      |             | (0,3)        |
+--     2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed
+--     3 | (0,3)    |        1 |  745 |  748 | (0,4)       |              | committed   ← $120 version
+--     4 | (0,4)    |        1 |  748 |    0 | (0,4)       |              | aborted     ← $110 version; ignored
+
 -- `ROLLBACK` didn't touch the page either. The new version is still there,
--- and slot 3 still says "replaced by 748". Postgres only recorded "748
--- aborted". Readers check that, and ignore slot 4: a version whose creator
--- aborted never existed, as far as they're concerned. `VACUUM` removes it
--- later.
+-- and slot 3's `stored_ctid` still points to slot 4. Postgres recorded "748
+-- aborted", as `xmin_status` shows for slot 4. Readers ignore that version;
+-- its space can be reclaimed later.
+
+--   After ROLLBACK
+--
+--   Slot 3: $120  ──points to──▶  Slot 4: $110
+--   Visible                       Aborted; ignored
 
 SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  ctid  | xmin | xmax | balance
@@ -151,11 +172,19 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 --  (0,3) |  745 |  748 |     120
 
 -- You still see slot 3, even though its `xmax` says 748. 748 aborted, so
--- that `xmax` doesn't count.
+-- that `xmax` doesn't count. `SELECT ctid` shows its location, `(0,3)`;
+-- the page view's `stored_ctid` points to the aborted version at `(0,4)`.
 --
 -- The old row version is still available after `ROLLBACK`. Other transactions
 -- ignore the uncommitted version, preserving the all-or-nothing behavior from
 -- the all-or-nothing lessons.
+
+-- [A] Vacuum and inspect the page again
+VACUUM accounts;
+:page
+-- The aborted $110 version is no longer needed. `VACUUM` can reclaim its
+-- space; the exact slots and flags shown may vary. The $120 version remains
+-- the visible balance.
 
 
 -- What to take away ------------------------------------------------------------

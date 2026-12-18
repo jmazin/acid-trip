@@ -176,7 +176,7 @@ COMMIT;
 -- [A] What did this transaction write to the WAL, and is it on disk?
 -- This query finds WAL records written by our transaction since `start_lsn`.
 -- `on_disk` shows whether each record ends at or before the flush LSN:
--- `t` means it has been flushed; `f` means it hasn't yet.
+-- `t` confirms it has been flushed.
 SELECT start_lsn, xid, resource_manager AS rmgr, record_type,
        end_lsn <= pg_current_wal_flush_lsn() AS on_disk
 FROM pg_get_wal_records_info(:'start_lsn', pg_current_wal_insert_lsn())
@@ -229,9 +229,13 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- PREDICT: we crash PostgreSQL now. After the restart, which balance will a
 -- query see: the original $200 or the committed $120?
 
--- [Shell] Crash, restart, and read the log (wait a few seconds after start)
+-- [Shell] Crash PostgreSQL
 --   $ docker kill acid-trip
+
+-- [Shell] Restart PostgreSQL
 --   $ docker start acid-trip
+
+-- [Shell] Wait a few seconds, then read the log
 --   $ docker logs --tail 10 acid-trip 2>&1
 -- database system was not properly shut down; automatic recovery in progress
 -- redo starts at 0/…
@@ -306,10 +310,6 @@ UPDATE accounts SET balance = balance + 10 WHERE id = 2;
 \set xid `cat /tmp/trip_xid`
 \echo :lsn :xid
 -- → something like 0/41D2A1B0 1813
-
--- If `xid` has a `SELECT` glued onto it, the lines got joined when you pasted:
--- `\set` reads to the end of its line and joins everything it finds. Run the
--- two `\set` lines again, one at a time.
 
 SELECT owner, balance FROM accounts ORDER BY id;     -- You 200, Jenny 60
 -- Your withdrawal is gone. Jenny's $10 survived.

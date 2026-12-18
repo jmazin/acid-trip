@@ -35,7 +35,6 @@ docker start acid-trip</textarea></div></section>
 \set xid `cat /tmp/trip_xid`</textarea></div>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\echo :lsn :xid</span></pre><textarea hidden>\echo :lsn :xid</textarea></div>
 <pre class="out">→ something like 0/41D2A1B0 1813</pre>
-<p class="note">If <code>xid</code> has a <code>SELECT</code> glued onto it, the lines got joined when you pasted: <code>\set</code> reads to the end of its line and joins everything it finds. Run the two <code>\set</code> lines again, one at a time.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;     <span class="x">-- You 200, Jenny 60</span></pre><textarea hidden>SELECT owner, balance FROM accounts ORDER BY id;     -- You 200, Jenny 60</textarea></div>
 <p class="note">Your withdrawal is gone. Jenny's $10 survived.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>But A's change WAS in the WAL. Here's every record stamped with A's xid:</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> start_lsn, xid, resource_manager <span class="k">AS</span> rmgr, record_type
