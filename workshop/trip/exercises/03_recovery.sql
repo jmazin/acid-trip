@@ -13,7 +13,7 @@
 -- The operating system may still have file data cached in memory. The psql
 -- sessions disconnect when the container stops.
 --
--- See [the isolation lessons](/lessons/whos-watching/) for how to open sessions A and B,
+-- See [Two ATMs, one balance](/lessons/two-atms-one-balance/) for how to open sessions A and B,
 -- and reconnect after the container restarts.
 --
 -- Part 1 · Where does a committed withdrawal go? -----------------------------
@@ -129,6 +129,9 @@ CHECKPOINT;
 SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 \echo :start_lsn
 -- → something like 0/1A36D50
+
+-- `\gset` is a psql command that saves the result in a variable, here
+-- `start_lsn`. `\echo` displays it, and `:start_lsn` uses its value.
 
 -- That's an LSN, a Log Sequence Number: a position in the WAL, counted in
 -- bytes from the very start of the log. Think of the WAL as one endless file
@@ -252,7 +255,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- and positions may vary.
 
 -- [A] Reconnect as A, then set up the balance shortcut again
--- Use the command for A from the isolation lessons. The old psql session disconnected, so
+-- Use the command for A from [Two ATMs, one balance](/lessons/two-atms-one-balance/). The old psql session disconnected, so
 -- the shortcut needs to be defined again in this new session.
 
 \set has120 'SELECT position(decode(''7800000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''7800000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
@@ -269,6 +272,9 @@ SELECT owner, balance FROM accounts ORDER BY id;     -- You 120, Jenny 50
 -- The committed withdrawal survived the crash. Recovery found its WAL records
 -- and brought the data file up to date. The SELECT shows the current balances,
 -- even if the raw page also contains bytes from an older version.
+--
+-- A committed withdrawal survives. But what if PostgreSQL crashes halfway
+-- through a transaction, before the `COMMIT`?
 
 
 -- Part 3 · Crash BEFORE COMMIT ------------------------------------------------
@@ -332,6 +338,8 @@ SELECT pg_xact_status(:'xid'::xid8);                        -- aborted
 -- is treated like a `ROLLBACK`: the $120 version of the row may still
 -- be stored, but queries can't see it. PostgreSQL can eventually reclaim
 -- that space for reuse.
+--
+-- So PostgreSQL can store more than one version of a row at once. Can we see them?
 
 -- What to take away ------------------------------------------------------------
 --
@@ -344,4 +352,4 @@ SELECT pg_xact_status(:'xid'::xid8);                        -- aborted
 -- and [synchronous_commit](https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT).
 --
 -- Next: how can two transactions see different versions of the same row?
--- [The MVCC lesson](/lessons/seeing-double/) explores multiversion concurrency control (MVCC).
+-- [The MVCC lesson](/lessons/postgresql-row-versions/) explores multiversion concurrency control (MVCC).

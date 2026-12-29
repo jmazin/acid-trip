@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When nothing fails, but it&#x27;s still wrong · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
+<body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip<img src="/favicon.svg" alt="" width="26" height="26"></a>
+<details class="lessons-mobile"><summary aria-label="Navigation menu"><span class="menu-icon" aria-hidden="true">☰</span></summary>
+<div class="mobile-menu"><a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">Using transactions</span><ol class="lessons"><li><a href="/lessons/one-statement-two-rows/"><span class="n">1</span>One statement, two rows</a></li><li><a href="/lessons/two-atms-one-balance/"><span class="n">2</span>Two ATMs, one balance</a></li><li><a href="/lessons/transactions-and-atomicity/"><span class="n">3</span>Transactions and atomicity</a></li><li class="on"><a href="/lessons/checking-affected-rows/"><span class="n">4</span>When nothing fails, but it&#x27;s still wrong</a></li><li><a href="/lessons/row-locks/"><span class="n">5</span>Row locks and lost updates</a></li><li><a href="/lessons/enforcing-card-limits/"><span class="n">6</span>Enforcing card limits</a></li><li><a href="/lessons/read-committed/"><span class="n">7</span>A report that doesn&#x27;t add up</a></li><li><a href="/lessons/repeatable-read/"><span class="n">8</span>Repeatable Read and retries</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Under the hood</span><ol class="lessons"><li><a href="/lessons/crash-recovery/"><span class="n">9</span>Crash recovery</a></li><li><a href="/lessons/uncommitted-changes-after-crash/"><span class="n">10</span>Uncommitted changes after a crash</a></li><li><a href="/lessons/postgresql-row-versions/"><span class="n">11</span>PostgreSQL row versions</a></li></ol></li></ol><a class="nav-link" href="/transfer/">Transfer simulation</a></div></details>
+</nav></header>
+<div class="wrap"><aside aria-label="Lessons">
+<a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">Using transactions</span><ol class="lessons"><li><a href="/lessons/one-statement-two-rows/"><span class="n">1</span>One statement, two rows</a></li><li><a href="/lessons/two-atms-one-balance/"><span class="n">2</span>Two ATMs, one balance</a></li><li><a href="/lessons/transactions-and-atomicity/"><span class="n">3</span>Transactions and atomicity</a></li><li class="on"><a href="/lessons/checking-affected-rows/"><span class="n">4</span>When nothing fails, but it&#x27;s still wrong</a></li><li><a href="/lessons/row-locks/"><span class="n">5</span>Row locks and lost updates</a></li><li><a href="/lessons/enforcing-card-limits/"><span class="n">6</span>Enforcing card limits</a></li><li><a href="/lessons/read-committed/"><span class="n">7</span>A report that doesn&#x27;t add up</a></li><li><a href="/lessons/repeatable-read/"><span class="n">8</span>Repeatable Read and retries</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Under the hood</span><ol class="lessons"><li><a href="/lessons/crash-recovery/"><span class="n">9</span>Crash recovery</a></li><li><a href="/lessons/uncommitted-changes-after-crash/"><span class="n">10</span>Uncommitted changes after a crash</a></li><li><a href="/lessons/postgresql-row-versions/"><span class="n">11</span>PostgreSQL row versions</a></li></ol></li></ol>
+<a class="nav-link" href="/transfer/">Transfer simulation</a>
+</aside>
+<main><p class="kicker">Using transactions · Lesson 4 of 11</p><h1>When nothing fails, but it&#x27;s still wrong</h1><div class="intro"></div>
+<p class="note">Let's send Jenny $80, but mistype the account number. We'll deposit the money into account 99, which doesn't exist.</p>
+<section class="step t-psql"><h3>Reset the bank</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div></section>
+<section class="step t-sql"><h3>Try the transfer with a typo</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
+<span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1;</textarea></div>
+<p class="note"><code>UPDATE 1</code></p>
+<div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance + 80 <span class="k">WHERE</span> id = 99;</pre><textarea hidden>UPDATE accounts SET balance = balance + 80 WHERE id = 99;</textarea></div>
+<p class="note"><code>UPDATE 0</code> ← that's wrong: Jenny's account didn't change. Don't commit.</p>
+<p class="note"><code>UPDATE 0</code> is not an error. If we committed now, the withdrawal would be saved even though the deposit didn't happen. The app needs to check the result and choose to roll back.</p></section>
+<section class="step t-sql"><h3>Look before deciding</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance
+----+-------+---------
+  1 | You   |     120  ← visible in this transaction
+  2 | Jenny |      50</pre></section>
+<section class="step t-sql"><h3>Roll back the transfer</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">ROLLBACK</span>;
+<span class="k">SELECT</span> id, owner, balance <span class="k">FROM</span> accounts <span class="k">ORDER</span> <span class="k">BY</span> id;</pre><textarea hidden>ROLLBACK;
+SELECT id, owner, balance FROM accounts ORDER BY id;</textarea></div>
+<pre class="out"> id | owner | balance
+----+-------+---------
+  1 | You   |     200  ← back
+  2 | Jenny |      50</pre>
+<p class="note">You noticed the problem and chose to roll back. In a real app, your code has to do that: <strong>check how many rows changed, and roll back if it's wrong.</strong></p>
+<p class="note">Here's the idea in Node with the pg library, where <code>rowCount</code> is the number after <code>UPDATE</code>:</p>
+<pre class="out">  try {
+    await client.query(&quot;BEGIN&quot;);
+    // ...withdraw from your account and check it the same way...
+    const credit = await client.query(
+      &quot;UPDATE accounts SET balance = balance + 80 WHERE id = $1&quot;, [toId]);
+    if (credit.rowCount !== 1) throw new Error(&quot;Account not found&quot;);
+    await client.query(&quot;COMMIT&quot;);
+  } catch (err) {
+    await client.query(&quot;ROLLBACK&quot;);
+    throw err;
+  }</pre>
+<p class="note">The <code>throw</code> is you noticing <code>UPDATE 0</code>. The <code>ROLLBACK</code> is the one you just typed. A database error, like the one in the previous lesson, ends up in the same <code>catch</code>.</p>
+<p class="note">Now we can keep a transfer from being left half-finished. But remember the two ATMs, where B overwrote A's withdrawal? Would a transaction have prevented that?</p></section>
+<h2 class="part">What to take away</h2><ul class="takeaways"><li><code>UPDATE 0</code> isn't an error, so the application must check the result and decide whether to roll back.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/lessons/transactions-and-atomicity/">← Transactions and atomicity</a><a href="/lessons/row-locks/">Row locks and lost updates →</a></nav><p class="credit">Made by <a href="https://www.learningtwice.com/">Jon Mazin</a>, software engineer and educator. Want a workshop like this for your team? <a href="https://www.learningtwice.com/#work-with-me">Get in touch</a>.</p></main></div><script src="/trip.js"></script></body></html>
