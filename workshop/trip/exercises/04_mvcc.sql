@@ -4,7 +4,10 @@
 -- Terminals: A and B.   Time: 10 min.   Level: introductory.
 -- This lesson uses sessions A and B. See [Two ATMs, one balance](/lessons/two-atms-one-balance/) for how to open them.
 --
--- During the transfer to Jenny, A and B saw different balances at the same time.
+-- A table can take up far more space than its rows need, and queries can slow
+-- down as it grows. What else is in there?
+--
+-- We've already had a clue. During the transfer to Jenny, A and B saw different balances at the same time.
 -- We said PostgreSQL keeps more than one version of a row, using multiversion
 -- concurrency control (MVCC). Now let's look at the versions themselves, and see
 -- how PostgreSQL decides who sees which.
@@ -183,6 +186,17 @@ VACUUM accounts;
 -- The aborted $110 version is no longer needed. `VACUUM` can reclaim its
 -- space; the exact slots and flags shown may vary. The $120 version remains
 -- the visible balance.
+
+
+-- Section · At work -----------------------------------------------------------
+
+-- Every `UPDATE` leaves an old version behind. PostgreSQL normally cleans up for
+-- you with *autovacuum*, which runs `VACUUM` in the background. But it can't
+-- remove versions that an open transaction might still need. One transaction
+-- forgotten for hours can make busy tables grow and slow down.
+--
+-- If that happens, look in `pg_stat_activity` for connections whose `state` is
+-- `idle in transaction`. In your own code, always finish what you `BEGIN`.
 
 
 -- What to take away ------------------------------------------------------------

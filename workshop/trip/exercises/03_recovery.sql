@@ -4,8 +4,9 @@
 -- Terminals: A, B and Shell (a plain terminal in the repository root).
 -- Time: 30–45 min.   Level: intermediate.
 --
--- If PostgreSQL crashes, which transactions survive? We'll make a withdrawal,
--- then look at what PostgreSQL stores before and after a crash.
+-- The ATM just told you that your withdrawal went through. A second later, the
+-- database crashes. Was the ATM telling the truth? We'll make a withdrawal, then
+-- look at what PostgreSQL stores before and after a crash.
 --
 -- We'll use `docker kill` to stop the PostgreSQL container abruptly, then
 -- restart it to watch recovery. This simulates a PostgreSQL crash: Docker
@@ -278,7 +279,10 @@ SELECT owner, balance FROM accounts ORDER BY id;     -- You 120, Jenny 50
 
 -- Part 3 · Crash BEFORE COMMIT ------------------------------------------------
 
--- psql variables vanish when the server dies, so we save the numbers we need
+-- This time, an ATM takes $80 off your balance, but PostgreSQL crashes before
+-- the transaction commits. Is your money gone?
+--
+-- We'll look for the unfinished withdrawal after the crash. psql variables vanish when the server dies, so we save the numbers we need
 -- to files in /tmp, which survives a restart. \g FILE writes a query's result
 -- to a file, and \set NAME `cat FILE` reads it back.
 

@@ -22,7 +22,7 @@ COURSE = [
         ("/lessons/read-committed/", "A report that doesn't add up", "02", (3,)),
         ("/lessons/repeatable-read/", "Repeatable Read and retries", "02", (4,)),
     ]),
-    ("Under the hood", [
+    ("Keeping data safe", [
         ("/lessons/crash-recovery/", "Crash recovery", "03", (1, 2)),
         ("/lessons/uncommitted-changes-after-crash/", "Uncommitted changes after a crash", "03", (3,)),
         ("/lessons/postgresql-row-versions/", "PostgreSQL row versions", "04", None),
@@ -70,6 +70,41 @@ TAKEAWAYS = {
     ],
     "/lessons/uncommitted-changes-after-crash/": [
         "A change can reach the WAL before it commits, but it isn't visible after recovery without a `COMMIT` record.",
+    ],
+}
+
+# A short note after each lesson on where the idea shows up in a job. Lesson 4's
+# Node example does this already; the row versions note is in its exercise file.
+AT_WORK = {
+    "/lessons/one-statement-two-rows/": [
+        "Say you update the prices of 5,000 products in one statement, and one new price breaks a rule. None of them change, so you don't have to work out which ones were done. Fix the problem and run it again.",
+    ],
+    "/lessons/two-atms-one-balance/": [
+        "Look for this wherever code reads a value, changes it, and saves it back: items in stock, seats left, loyalty points. It's easy to miss because it works when you test it alone. It goes wrong when two requests arrive together.",
+    ],
+    "/lessons/transactions-and-atomicity/": [
+        "Placing an order might create the order, add its items, and reduce the stock. Put those changes in one transaction, so you never have an order with no items.",
+        "A transaction only covers the database. Rolling back can't unsend an email or refund a card.",
+    ],
+    "/lessons/row-locks/": [
+        "If an update hangs in a real app, another transaction may be holding the row's lock. The query you used to see who B was waiting for can help there too: remove the filter for `B` to see every connection to the database.",
+        "Keep transactions short. The longer yours stays open, the longer others may wait.",
+    ],
+    "/lessons/enforcing-card-limits/": [
+        "The same problem appears when you limit seats on a plan, bookings for a class, or uses of a coupon. If a database constraint can enforce the rule, use it. For example, a unique constraint can allow one booking per person. For rules like \"at most two\", locking a shared row is one good option.",
+    ],
+    "/lessons/read-committed/": [
+        "Dashboards, invoices, and exports often run several queries. If the totals sometimes disagree, but only when the system is busy, this could be why.",
+    ],
+    "/lessons/repeatable-read/": [
+        "Repeatable Read is a good fit for a report that needs several queries to agree. If the transaction also writes, your code must be ready to catch error `40001` and run the whole transaction again.",
+    ],
+    "/lessons/crash-recovery/": [
+        "Wait for `COMMIT` to succeed before you tell a customer \"payment received\" or send a confirmation email. Before that, the change can still be lost.",
+    ],
+    "/lessons/uncommitted-changes-after-crash/": [
+        "After a crash, you don't have to clean up half-finished transactions. But if the connection drops *during* `COMMIT`, your app can't tell whether the change was saved. Trying again could charge someone twice.",
+        "One solution is to give each request its own ID and save it with the change. The workshop's `receipts` table does this: `request_id` must be unique, so the same withdrawal can't be recorded twice.",
     ],
 }
 
@@ -512,6 +547,9 @@ def main():
         content = ('<p class="kicker">{} · Lesson {} of {}</p><h1>{}</h1>'
                    '<div class="intro">{}</div>{}').format(
                        html.escape(group), index + 1, len(flat), html.escape(title), intro, body)
+        if url in AT_WORK:
+            content += '<h2 class="part">At work</h2>' + ''.join(
+                '<p class="note">{}</p>'.format(inline(item)) for item in AT_WORK[url])
         if url in TAKEAWAYS:
             content += '<h2 class="part">What to take away</h2><ul class="takeaways">{}</ul>'.format(
                 ''.join('<li>{}</li>'.format(inline(item)) for item in TAKEAWAYS[url]))
