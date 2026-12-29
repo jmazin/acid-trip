@@ -171,8 +171,7 @@ COMMIT;
 -- changes data gets one, and every WAL record it writes is stamped with it.
 -- That's how recovery connects a change to its COMMIT record: they carry the
 -- same xid. Postgres also keeps a small record of every xid's outcome (in
--- progress, committed or aborted), which `pg_xact_status()` reads in the
--- lesson about a crash before COMMIT.
+-- progress, committed or aborted). We'll look one up in the next lesson.
 
 -- PREDICT: `COMMIT` has returned. Will the file read contain the $120 yet?
 
@@ -192,8 +191,8 @@ WHERE xid = :'xid'::xid;
 -- These two records have the same transaction ID. `Heap | HOT_UPDATE`
 -- records the change to the row; `Transaction | COMMIT` records the commit.
 -- The change was logged first. With the default settings, `COMMIT` waits for
--- its WAL record to be flushed before returning. In the lesson about a crash
--- before COMMIT, one of these records will be missing.
+-- its WAL record to be flushed before returning. In the next lesson, one of
+-- these records will be missing.
 
 -- `rmgr` means resource manager: the part of PostgreSQL responsible for the
 -- record. `HOT_UPDATE` is a type of update that can avoid updating indexes.
@@ -296,12 +295,13 @@ WHERE id = 1
 RETURNING balance;                                   -- 120
 SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 \! cat /tmp/trip_xid
--- → a number, like 1813: this transaction's xid, as in the first recovery lesson.
+-- → a number, like 1813: this transaction's xid, as in the previous lesson.
 
 -- [B] Meanwhile Jenny is paid $10, committed
 UPDATE accounts SET balance = balance + 10 WHERE id = 2;
--- There's only one WAL for the whole server. B's `COMMIT` flushed it to disk,
--- and that took A's `UPDATE` record along too. So A's uncommitted change is
+-- B isn't in an explicit transaction, so its update commits on its own. There's
+-- only one WAL for the whole server. B's commit flushed it to disk, and that
+-- took A's `UPDATE` record along too. So A's uncommitted change is
 -- now on disk, in the WAL.
 
 -- PREDICT: we crash PostgreSQL. A's change is in the WAL. Does it count?
@@ -310,6 +310,9 @@ UPDATE accounts SET balance = balance + 10 WHERE id = 2;
 -- [Shell] Crash and restart
 --   $ docker kill acid-trip
 --   $ docker start acid-trip
+
+-- Wait a few seconds before reconnecting. If you see "the database system is
+-- not yet accepting connections", PostgreSQL is still recovering. Try again.
 
 -- [A] Reconnect, reload the saved numbers, look
 \set lsn `cat /tmp/trip_lsn`
@@ -328,8 +331,8 @@ WHERE xid = :'xid'::xid;
 --  ------------+------+------+-------------
 --   0/41D66040 | 1813 | Heap | HOT_UPDATE
 
--- Compare with the first recovery lesson. There, the transaction wrote two records: the change
--- (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's
+-- Compare with the previous lesson. There, the transaction wrote two records:
+-- the change (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's
 -- only the change. The `COMMIT` record is missing, because A never committed.
 
 SELECT pg_xact_status(:'xid'::xid8);                        -- aborted

@@ -23,13 +23,14 @@ WHERE id = 1
 RETURNING balance;                                   -- 120
 SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid</textarea></div>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\! cat /tmp/trip_xid</span></pre><textarea hidden>\! cat /tmp/trip_xid</textarea></div>
-<pre class="out">→ a number, like 1813: this transaction&#x27;s xid, as in the first recovery lesson.</pre></section>
+<pre class="out">→ a number, like 1813: this transaction&#x27;s xid, as in the previous lesson.</pre></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Meanwhile Jenny is paid $10, committed</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance + 10 <span class="k">WHERE</span> id = 2;</pre><textarea hidden>UPDATE accounts SET balance = balance + 10 WHERE id = 2;</textarea></div>
-<p class="note">There's only one WAL for the whole server. B's <code>COMMIT</code> flushed it to disk, and that took A's <code>UPDATE</code> record along too. So A's uncommitted change is now on disk, in the WAL.</p>
+<p class="note">B isn't in an explicit transaction, so its update commits on its own. There's only one WAL for the whole server. B's commit flushed it to disk, and that took A's <code>UPDATE</code> record along too. So A's uncommitted change is now on disk, in the WAL.</p>
 <div class="predict"><b>Predict</b><p>We crash PostgreSQL. A's change is in the WAL. Does it count? What are the two balances after the restart?</p></div></section>
 <section class="step t-shell"><div class="who"><span class="term">Shell</span></div><h3>Crash and restart</h3><div class="sql shell"><button class="copy" type="button">Copy</button><pre class="code">docker kill acid-trip
 docker start acid-trip</pre><textarea hidden>docker kill acid-trip
-docker start acid-trip</textarea></div></section>
+docker start acid-trip</textarea></div>
+<p class="note">Wait a few seconds before reconnecting. If you see "the database system is not yet accepting connections", PostgreSQL is still recovering. Try again.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reconnect, reload the saved numbers, look</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\set lsn `cat /tmp/trip_lsn`</span>
 <span class="m">\set xid `cat /tmp/trip_xid`</span></pre><textarea hidden>\set lsn `cat /tmp/trip_lsn`
 \set xid `cat /tmp/trip_xid`</textarea></div>
@@ -45,7 +46,7 @@ WHERE xid = :&#x27;xid&#x27;::xid;</textarea></div>
 <pre class="out">  start_lsn  | xid  | rmgr | record_type
  ------------+------+------+-------------
   0/41D66040 | 1813 | Heap | HOT_UPDATE</pre>
-<p class="note">Compare with the first recovery lesson. There, the transaction wrote two records: the change (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's only the change. The <code>COMMIT</code> record is missing, because A never committed.</p>
+<p class="note">Compare with the previous lesson. There, the transaction wrote two records: the change (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's only the change. The <code>COMMIT</code> record is missing, because A never committed.</p>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> pg_xact_status(<span class="m">:&#x27;xid&#x27;</span>::xid8);                        <span class="x">-- aborted</span></pre><textarea hidden>SELECT pg_xact_status(:&#x27;xid&#x27;::xid8);                        -- aborted</textarea></div>
 <p class="note">Recovery replayed A's <code>UPDATE</code> like everything else. But a change only counts if its transaction has a <code>COMMIT</code> record, and A's doesn't. So A's transaction is treated like a <code>ROLLBACK</code>: the $120 version of the row may still be stored, but queries can't see it. PostgreSQL can eventually reclaim that space for reuse.  So PostgreSQL can store more than one version of a row at once. Can we see them?</p></section>
 <h2 class="part">What to take away</h2><ul class="takeaways"><li>A change can reach the WAL before it commits, but it isn't visible after recovery without a <code>COMMIT</code> record.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/lessons/crash-recovery/">← Crash recovery</a><a href="/lessons/postgresql-row-versions/">PostgreSQL row versions →</a></nav><p class="credit">Made by <a href="https://www.learningtwice.com/">Jon Mazin</a>, software engineer and educator. Want a workshop like this for your team? <a href="https://www.learningtwice.com/#work-with-me">Get in touch</a>.</p></main></div><script src="/trip.js"></script></body></html>
