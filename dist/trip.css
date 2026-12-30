@@ -78,6 +78,8 @@ th{background:#e9f0f3}
 li input[type=checkbox]{margin:0 6px 0 0;transform:translateY(1px)}
 ul:has(>li>input[type=checkbox]){list-style:none;padding-left:4px}
 blockquote{margin:10px 0;padding:6px 14px;border-left:4px solid #bfd0d9;color:#425d70}
+.lesson-quote{background:#f3f6f6;border:1px solid #d8e0e3;border-left:4px solid #8aa4ad;border-radius:4px;padding:14px 18px}
+.lesson-quote p{margin:0}
 .pn{display:flex;justify-content:space-between;gap:12px;margin:34px 0 10px;border-top:1px solid #d5e1e6;padding-top:16px}
 .pn a{font-weight:650;text-decoration:none}
 .credit{margin:40px 0 10px;font-size:14px;color:#5b6b73}

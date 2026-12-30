@@ -9,64 +9,95 @@ TRIP = ROOT / "workshop" / "trip"
 OUT = ROOT / "dist"
 LESSONS = sorted((TRIP / "exercises").glob("[0-9][0-9]_*.sql"))
 
-# Keep the original entry URLs while splitting exercises into
-# shorter, independently navigable lessons. Each tuple is (URL, title, parts).
+# Lessons are numbered straight through; the headings only group them in the menu.
+# Each lesson is (URL, title, exercise file, parts of that file).
 COURSE = [
-    ("All or nothing", "01", [
-        ("/lessons/one-statement-two-rows/", "One statement, two rows", (1,)),
-        ("/lessons/wrap-it-up/", "Wrap it up", (2, 3)),
-        ("/lessons/this-was-a-mistake/", "This was a mistake", (4,)),
-        ("/lessons/make-sure-it-counts/", "Make sure it counts", (5,)),
+    ("All or nothing · Atomicity", [
+        ("/lessons/one-statement-two-rows/", "One UPDATE, two rows", "01", (1,)),
+        ("/lessons/begin-commit-rollback/", "One transfer, two statements", "01", (3,)),
     ]),
-    ("Isolation and concurrency", "02", [
-        ("/lessons/whos-watching/", "Who's watching?", (1,)),
-        ("/lessons/double-dipping/", "Double dipping", (2, 3)),
-        ("/lessons/locked-and-loaded/", "Locked and Loaded", (4,)),
-        ("/lessons/dont-harsh-my-snapshot/", "Don’t Harsh My Snapshot", (5,)),
+    ("Working at the same time · Isolation", [
+        ("/lessons/isolation-and-row-locks/", "One account, two ATMs", "05", (1,)),
+        ("/lessons/two-atms-one-balance/", "The withdrawal that went missing", "01", (2,)),
+        ("/lessons/preventing-lost-updates/", "Taking turns with the balance", "06", (1,)),
+        ("/lessons/read-committed/", "A report that doesn't add up", "02", (3,)),
+        ("/lessons/repeatable-read/", "A report that stays consistent", "02", (4,)),
     ]),
-    ("Recovery", "03", [
-        ("/lessons/crashing-out/", "Crashing out", (1, 2)),
-        ("/lessons/commitment-issues/", "Commitment issues", (3,)),
+    ("Keeping data safe · Durability", [
+        ("/lessons/crash-recovery/", "Crash recovery", "03", (1, 2)),
+        ("/lessons/uncommitted-changes-after-crash/", "Uncommitted changes after a crash", "03", (3,)),
     ]),
-    ("Row versions", "04", [("/lessons/seeing-double/", "Seeing double", None)]),
+    ("Inside PostgreSQL", [
+        ("/lessons/postgresql-row-versions/", "PostgreSQL row versions", "04", None),
+    ]),
 ]
 
 # Split exercise files produce several lessons, each with its own recap.
 TAKEAWAYS = {
+    "/lessons/preventing-lost-updates/": [
+        "`SELECT ... FOR UPDATE` locks a row before reading it and holds the lock until the transaction ends.",
+        "Another transaction trying to lock the same row waits, then reads the committed balance.",
+        "Every read-then-write path must follow the same locking approach to prevent lost updates.",
+    ],
+    "/lessons/isolation-and-row-locks/": [
+        "Under **Read Committed**, an ordinary `SELECT` sees the last committed balance while another transaction's update is unfinished.",
+        "An update locks its row until the transaction ends. Another update to that row waits.",
+        "Without `BEGIN`, B's update runs in its own transaction and commits when it succeeds.",
+    ],
     "/lessons/one-statement-two-rows/": [
         "By default, a single statement runs as its own **atomic transaction**: all its changes happen together or none do.",
     ],
-    "/lessons/wrap-it-up/": [
-        "By default, each statement runs in its own transaction.",
-        "`BEGIN` and `COMMIT` group the transfer's statements into one transaction.",
+    "/lessons/two-atms-one-balance/": [
+        "A read followed by a separate update can overwrite another writer's change.",
     ],
-    "/lessons/this-was-a-mistake/": [
+    "/lessons/begin-commit-rollback/": [
+        "By default, each statement runs in its own transaction.",
+        "`BEGIN` starts a transaction. `COMMIT` saves its changes; `ROLLBACK` discards them.",
+        "A transaction can see its own uncommitted changes.",
         "An error aborts the transaction. If you try to `COMMIT` it, PostgreSQL reports `ROLLBACK` and discards its changes. Applications normally issue `ROLLBACK` after an error.",
     ],
-    "/lessons/make-sure-it-counts/": [
-        "`UPDATE 0` isn't an error, so the application must check the result and decide whether to roll back.",
+    "/lessons/read-committed/": [
+        "Under **Read Committed**, PostgreSQL's default, each statement sees changes committed before it began, but not other transactions' uncommitted changes.",
+        "Two queries in the same transaction can see different data, so their results may not add up.",
     ],
-    "/lessons/whos-watching/": [
-        "Under Read Committed, a later `SELECT` can see changes committed after an earlier read, even in the same transaction.",
-    ],
-    "/lessons/double-dipping/": [
-        "A saved calculation can become stale and overwrite another transaction's update.",
-        "Calculating from the current balance inside the `UPDATE` avoids that lost update here.",
-    ],
-    "/lessons/locked-and-loaded/": [
-        "Concurrent checks can approve cards that together exceed the account limit.",
-        "Locking the account row before each check makes the decisions take turns.",
-    ],
-    "/lessons/dont-harsh-my-snapshot/": [
-        "Repeatable Read gives queries in a transaction a consistent snapshot while other transactions can commit changes.",
+    "/lessons/repeatable-read/": [
+        "**Repeatable Read** gives queries in a transaction a consistent snapshot while other transactions can commit changes.",
         "A conflicting update may be rejected; the application must roll back and retry the transaction.",
     ],
-    "/lessons/crashing-out/": [
+    "/lessons/crash-recovery/": [
         "With the default durability settings, `COMMIT` waits for its WAL record to be flushed; the table page can be written later.",
         "After a crash, PostgreSQL replays WAL as needed. A committed withdrawal survives recovery.",
     ],
-    "/lessons/commitment-issues/": [
+    "/lessons/uncommitted-changes-after-crash/": [
         "A change can reach the WAL before it commits, but it isn't visible after recovery without a `COMMIT` record.",
+    ],
+}
+
+# A short note after each lesson on where the idea shows up in a job. Lesson 4's
+# Node example does this already; the row versions note is in its exercise file.
+AT_WORK = {
+    "/lessons/one-statement-two-rows/": [
+        "Say you update the prices of 5,000 products in one statement, and one new price breaks a rule. None of them change, so you don't have to work out which ones were done. Fix the problem and run it again.",
+    ],
+    "/lessons/two-atms-one-balance/": [
+        "Look for this wherever code reads a value, changes it, and saves it back: items in stock, seats left, loyalty points. It's easy to miss because it works when you test it alone. It goes wrong when two requests arrive together.",
+    ],
+    "/lessons/begin-commit-rollback/": [
+        "Placing an order might create the order, add its items, and reduce the stock. Put those changes in one transaction, so you never have an order with no items.",
+        "A transaction only covers the database. Rolling back can't unsend an email or refund a card.",
+    ],
+    "/lessons/read-committed/": [
+        "Dashboards, invoices, and exports often run several queries. If the totals sometimes disagree, but only when the system is busy, this could be why.",
+    ],
+    "/lessons/repeatable-read/": [
+        "**Repeatable Read** is a good fit for a report that needs several queries to agree. If the transaction also writes, your code must be ready to catch error `40001` and run the whole transaction again.",
+    ],
+    "/lessons/crash-recovery/": [
+        "Wait for `COMMIT` to succeed before you tell a customer \"payment received\" or send a confirmation email. Before that, the change can still be lost.",
+    ],
+    "/lessons/uncommitted-changes-after-crash/": [
+        "After a crash, you don't have to clean up half-finished transactions. But if the connection drops *during* `COMMIT`, your app can't tell whether the change was saved. Trying again could charge someone twice.",
+        "One solution is to give each request its own ID and save it with the change. The workshop's `receipts` table does this: `request_id` must be unique, so the same withdrawal can't be recorded twice.",
     ],
 }
 
@@ -175,6 +206,9 @@ def comment_text(line):
 
 def render_comments(group):
     texts = [comment_text(l) for l in group]
+    if texts and all(t.startswith("> ") for t in texts):
+        body = " ".join(t[2:].strip() for t in texts)
+        return '<blockquote class="lesson-quote"><p>{}</p></blockquote>'.format(inline(body))
     if texts and texts[0].startswith("PREDICT:"):
         body = " ".join(t.strip() for t in texts)[len("PREDICT:"):].strip()
         body = body[:1].upper() + body[1:]
@@ -434,6 +468,16 @@ def render_markdown(text):
         i += 1
     flush()
     result = '\n'.join(out)
+    connection_commands = re.compile(
+        r'<p>macOS:</p>\s*<p>Connection A:</p>\s*(<div class="sql">.*?</div>)\s*'
+        r'<p>Connection B:</p>\s*(<div class="sql">.*?</div>)\s*'
+        r'<p>Windows \(PowerShell\):</p>\s*<p>Connection A:</p>\s*(<div class="sql">.*?</div>)\s*'
+        r'<p>Connection B:</p>\s*(<div class="sql">.*?</div>)', re.DOTALL)
+    result = connection_commands.sub(lambda m: platform_group(
+        '<div data-platform="macos"><p>macOS: Connection A</p>' + m.group(1)
+        + '<p>Connection B</p>' + m.group(2) + '</div>'
+        '<div data-platform="windows"><p>Windows (PowerShell): Connection A</p>' + m.group(3)
+        + '<p>Connection B</p>' + m.group(4) + '</div>'), result)
     platform_pair = re.compile(
         r'<p>macOS:</p>\s*(<div class="sql">.*?</div>)\s*'
         r'<p>Windows \(PowerShell\):</p>\s*(<div class="sql">.*?</div>)', re.DOTALL)
@@ -446,15 +490,17 @@ def render_markdown(text):
 
 
 def page(title, content, active=None):
-    nav = "".join(
-        '<li class="lesson-group"><span class="lesson-group-title">{}</span>'
-        '<ol class="lessons">{}</ol></li>'.format(
-            html.escape(group), "".join(
-                '<li{}><a href="{}"><span class="n">{}.{}</span>{}</a></li>'.format(
-                    ' class="on"' if active == url else "", url, group_num, index,
-                    html.escape(name))
-                for index, (url, name, _) in enumerate(items, 1)))
-        for group_num, (group, _, items) in enumerate(COURSE, 1))
+    number = 0
+    groups = []
+    for group, items in COURSE:
+        links = []
+        for url, name, _, _ in items:
+            number += 1
+            links.append('<li{}><a href="{}"><span class="n">{}</span>{}</a></li>'.format(
+                ' class="on"' if active == url else "", url, number, html.escape(name)))
+        groups.append('<li class="lesson-group"><span class="lesson-group-title">{}</span>'
+                      '<ol class="lessons">{}</ol></li>'.format(html.escape(group), "".join(links)))
+    nav = "".join(groups)
     return """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title} · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
@@ -471,14 +517,12 @@ def page(title, content, active=None):
 
 
 def main():
-    if len(LESSONS) != 4:
-        raise SystemExit("Expected exactly four exercise SQL files")
+    if len(LESSONS) != 6:
+        raise SystemExit("Expected exactly six exercise SQL files")
     OUT.mkdir(parents=True, exist_ok=True)
     parsed = {p.stem[:2]: parse_exercise(p) for p in LESSONS}
-    flat = [(group, source, group_num, lesson_num, item)
-            for group_num, (group, source, items) in enumerate(COURSE, 1)
-            for lesson_num, item in enumerate(items, 1)]
-    for index, (group, source, group_num, lesson_num, (url, title, parts)) in enumerate(flat):
+    flat = [(group, item) for group, items in COURSE for item in items]
+    for index, (group, (url, title, source, parts)) in enumerate(flat):
         ex = parsed[source]
         if parts is None:
             body = ex["body"]
@@ -492,24 +536,32 @@ def main():
                     # The page title and the section heading need not repeat.
                     heading = '' if len(parts) == 1 else '<h2 class="part">{}</h2>'.format(match.group(2))
                     numbered[int(match.group(1))] = heading + chunk[match.end():]
-            body = (chunks[0] if parts[0] == 1 else '') + ''.join(numbered[n] for n in parts)
-            intro = render_intro(ex["intro"]) if parts[0] == 1 else ''
-            if source == '02' and parts[0] != 1:
-                intro = ('<p>Use sessions A and B. See '
-                         '<a href="/lessons/whos-watching/">Who\'s watching?</a> '
-                         'for connection instructions.</p>')
-            if url == '/lessons/commitment-issues/':
+            body = (chunks[0] if parts[0] == 1 and source != '02' else '') + ''.join(numbered[n] for n in parts)
+            intro = render_intro(ex["intro"]) if parts[0] == 1 and source != '02' else ''
+            if url == '/lessons/begin-commit-rollback/':
+                intro = ('<p>Use connection A. See the '
+                         '<a href="/">setup instructions</a> for how to connect.</p>')
+            elif url == '/lessons/read-committed/':
+                intro = ('<p>Use sessions A and B. See the '
+                         '<a href="/">setup instructions</a> for how to connect.</p>')
+            elif source == '02':
+                intro = ('<p>Use sessions A and B. See the '
+                         '<a href="/">setup instructions</a> for how to connect.</p>')
+            if url == '/lessons/uncommitted-changes-after-crash/':
                 intro = ('<p>Use sessions A and B. After the previous crash, reconnect both '
-                         'sessions using the instructions in <a href="/lessons/whos-watching/">'
-                         'Who\'s watching?</a> This lesson resets the bank before starting.</p>')
-        content = ('<p class="kicker">{} · Lesson {}.{}</p><h1>{}</h1>'
+                         'sessions using the <a href="/">setup instructions</a>. '
+                         'This lesson resets the bank before starting.</p>')
+        content = ('<p class="kicker">{} · Lesson {} of {}</p><h1>{}</h1>'
                    '<div class="intro">{}</div>{}').format(
-                       html.escape(group), group_num, lesson_num, html.escape(title), intro, body)
+                       html.escape(group), index + 1, len(flat), html.escape(title), intro, body)
+        if url in AT_WORK:
+            content += '<h2 class="part">At work</h2>' + ''.join(
+                '<p class="note">{}</p>'.format(inline(item)) for item in AT_WORK[url])
         if url in TAKEAWAYS:
             content += '<h2 class="part">What to take away</h2><ul class="takeaways">{}</ul>'.format(
                 ''.join('<li>{}</li>'.format(inline(item)) for item in TAKEAWAYS[url]))
-        prev = flat[index - 1][4] if index else None
-        nxt = flat[index + 1][4] if index + 1 < len(flat) else None
+        prev = flat[index - 1][1] if index else None
+        nxt = flat[index + 1][1] if index + 1 < len(flat) else None
         content += '<nav class="pn" aria-label="Lesson navigation">{}{}</nav>'.format(
             '<a href="{}">← {}</a>'.format(prev[0], html.escape(prev[1])) if prev else '<span></span>',
             '<a href="{}">{} →</a>'.format(nxt[0], html.escape(nxt[1])) if nxt else '')

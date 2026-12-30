@@ -4,8 +4,9 @@
 -- Terminals: A, B and Shell (a plain terminal in the repository root).
 -- Time: 30–45 min.   Level: intermediate.
 --
--- If PostgreSQL crashes, which transactions survive? We'll make a withdrawal,
--- then look at what PostgreSQL stores before and after a crash.
+-- The ATM just told you that your withdrawal went through. A second later, the
+-- database crashes. Was the ATM telling the truth? We'll make a withdrawal, then
+-- look at what PostgreSQL stores before and after a crash.
 --
 -- We'll use `docker kill` to stop the PostgreSQL container abruptly, then
 -- restart it to watch recovery. This simulates a PostgreSQL crash: Docker
@@ -13,7 +14,7 @@
 -- The operating system may still have file data cached in memory. The psql
 -- sessions disconnect when the container stops.
 --
--- See [the isolation lessons](/lessons/whos-watching/) for how to open sessions A and B,
+-- See the [setup instructions](/) for how to open sessions A and B,
 -- and reconnect after the container restarts.
 --
 -- Part 1 · Where does a committed withdrawal go? -----------------------------
@@ -130,6 +131,9 @@ SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 \echo :start_lsn
 -- → something like 0/1A36D50
 
+-- `\gset` is a psql command that saves the result in a variable, here
+-- `start_lsn`. `\echo` displays it, and `:start_lsn` uses its value.
+
 -- That's an LSN, a Log Sequence Number: a position in the WAL, counted in
 -- bytes from the very start of the log. Think of the WAL as one endless file
 -- that only ever grows. Every record has an LSN, and a later record has a
@@ -168,8 +172,7 @@ COMMIT;
 -- changes data gets one, and every WAL record it writes is stamped with it.
 -- That's how recovery connects a change to its COMMIT record: they carry the
 -- same xid. Postgres also keeps a small record of every xid's outcome (in
--- progress, committed or aborted), which `pg_xact_status()` reads in the
--- lesson about a crash before COMMIT.
+-- progress, committed or aborted). We'll look one up in the next lesson.
 
 -- PREDICT: `COMMIT` has returned. Will the file read contain the $120 yet?
 
@@ -189,8 +192,8 @@ WHERE xid = :'xid'::xid;
 -- These two records have the same transaction ID. `Heap | HOT_UPDATE`
 -- records the change to the row; `Transaction | COMMIT` records the commit.
 -- The change was logged first. With the default settings, `COMMIT` waits for
--- its WAL record to be flushed before returning. In the lesson about a crash
--- before COMMIT, one of these records will be missing.
+-- its WAL record to be flushed before returning. In the next lesson, one of
+-- these records will be missing.
 
 -- `rmgr` means resource manager: the part of PostgreSQL responsible for the
 -- record. `HOT_UPDATE` is a type of update that can avoid updating indexes.
@@ -252,7 +255,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- and positions may vary.
 
 -- [A] Reconnect as A, then set up the balance shortcut again
--- Use the command for A from the isolation lessons. The old psql session disconnected, so
+-- Use the command for A from the [setup instructions](/). The old psql session disconnected, so
 -- the shortcut needs to be defined again in this new session.
 
 \set has120 'SELECT position(decode(''7800000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''7800000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'
@@ -269,11 +272,17 @@ SELECT owner, balance FROM accounts ORDER BY id;     -- You 120, Jenny 50
 -- The committed withdrawal survived the crash. Recovery found its WAL records
 -- and brought the data file up to date. The SELECT shows the current balances,
 -- even if the raw page also contains bytes from an older version.
+--
+-- A committed withdrawal survives. But what if PostgreSQL crashes halfway
+-- through a transaction, before the `COMMIT`?
 
 
 -- Part 3 · Crash BEFORE COMMIT ------------------------------------------------
 
--- psql variables vanish when the server dies, so we save the numbers we need
+-- This time, an ATM takes $80 off your balance, but PostgreSQL crashes before
+-- the transaction commits. Is your money gone?
+--
+-- We'll look for the unfinished withdrawal after the crash. psql variables vanish when the server dies, so we save the numbers we need
 -- to files in /tmp, which survives a restart. \g FILE writes a query's result
 -- to a file, and \set NAME `cat FILE` reads it back.
 
@@ -290,12 +299,13 @@ WHERE id = 1
 RETURNING balance;                                   -- 120
 SELECT pg_current_xact_id() \g (tuples_only=on format=unaligned) /tmp/trip_xid
 \! cat /tmp/trip_xid
--- → a number, like 1813: this transaction's xid, as in the first recovery lesson.
+-- → a number, like 1813: this transaction's xid, as in the previous lesson.
 
 -- [B] Meanwhile Jenny is paid $10, committed
 UPDATE accounts SET balance = balance + 10 WHERE id = 2;
--- There's only one WAL for the whole server. B's `COMMIT` flushed it to disk,
--- and that took A's `UPDATE` record along too. So A's uncommitted change is
+-- B isn't in an explicit transaction, so its update commits on its own. There's
+-- only one WAL for the whole server. B's commit flushed it to disk, and that
+-- took A's `UPDATE` record along too. So A's uncommitted change is
 -- now on disk, in the WAL.
 
 -- PREDICT: we crash PostgreSQL. A's change is in the WAL. Does it count?
@@ -304,6 +314,9 @@ UPDATE accounts SET balance = balance + 10 WHERE id = 2;
 -- [Shell] Crash and restart
 --   $ docker kill acid-trip
 --   $ docker start acid-trip
+
+-- Wait a few seconds before reconnecting. If you see "the database system is
+-- not yet accepting connections", PostgreSQL is still recovering. Try again.
 
 -- [A] Reconnect, reload the saved numbers, look
 \set lsn `cat /tmp/trip_lsn`
@@ -322,8 +335,8 @@ WHERE xid = :'xid'::xid;
 --  ------------+------+------+-------------
 --   0/41D66040 | 1813 | Heap | HOT_UPDATE
 
--- Compare with the first recovery lesson. There, the transaction wrote two records: the change
--- (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's
+-- Compare with the previous lesson. There, the transaction wrote two records:
+-- the change (Heap | HOT_UPDATE) and the decision (Transaction | COMMIT). Here there's
 -- only the change. The `COMMIT` record is missing, because A never committed.
 
 SELECT pg_xact_status(:'xid'::xid8);                        -- aborted
@@ -332,6 +345,8 @@ SELECT pg_xact_status(:'xid'::xid8);                        -- aborted
 -- is treated like a `ROLLBACK`: the $120 version of the row may still
 -- be stored, but queries can't see it. PostgreSQL can eventually reclaim
 -- that space for reuse.
+--
+-- So PostgreSQL can store more than one version of a row at once. Can we see them?
 
 -- What to take away ------------------------------------------------------------
 --
@@ -344,4 +359,4 @@ SELECT pg_xact_status(:'xid'::xid8);                        -- aborted
 -- and [synchronous_commit](https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT).
 --
 -- Next: how can two transactions see different versions of the same row?
--- [The MVCC lesson](/lessons/seeing-double/) explores multiversion concurrency control (MVCC).
+-- [The MVCC lesson](/lessons/postgresql-row-versions/) explores multiversion concurrency control (MVCC).

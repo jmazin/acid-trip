@@ -2,17 +2,14 @@
 -- Exercise 4 · MVCC: one row, several versions
 -- ============================================================================
 -- Terminals: A and B.   Time: 10 min.   Level: introductory.
--- This lesson uses sessions A and B. See [the isolation lessons](/lessons/whos-watching/) for how to open them.
--- This lesson takes a closer look at how PostgreSQL keeps multiple row versions.
+-- This lesson uses sessions A and B. See the [setup instructions](/) for how to open them.
 --
--- The problem: ATM A is halfway through a withdrawal. It has changed your
--- balance to $120 but hasn't committed. ATM B reads your balance right now.
--- It doesn't wait, and it sees $200. But A already changed the row. Where
--- does B's $200 come from?
+-- A table can take up far more space than its rows need, and queries can slow
+-- down as it grows. What else is in there?
 --
--- The answer: an `UPDATE` creates a new version of the row and leaves the
--- old one in place. Each reader picks the version it's allowed to see. That's
--- MVCC: multiversion concurrency control.
+-- PostgreSQL keeps more than one version of a row, using multiversion
+-- concurrency control (MVCC). Let's look at the versions themselves and see
+-- how PostgreSQL decides who sees which.
 --
 -- [A] Set up the page shortcut
 -- This query looks complicated, but don't worry about how it works. We'll focus
@@ -35,9 +32,9 @@
 
 -- [A] Look at the page
 :page
---  slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
---     1 | (0,1)    |        1 |  740 |    0 | (0,1)       |              | committed   ← You, $200
---     2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed   ← Jenny, $50
+--  slot | location | lp_flags |  xmin  |  xmax  | stored_ctid | redirects_to | xmin_status
+--     1 | (0,1)    |        1 |    740 |      0 | (0,1)       | (null)       | committed   ← You, $200
+--     2 | (0,2)    |        1 |    740 |      0 | (0,2)       | (null)       | committed   ← Jenny, $50
 
 -- Every row version carries hidden columns that help PostgreSQL decide what
 -- a query can see. `xmin` is the transaction ID (xid) that created the version.
@@ -52,8 +49,11 @@
 -- of each xid's outcome: in progress, committed or aborted.
 --
 -- The rule, roughly: you see a version if its `xmin` committed and its `xmax`
--- didn't. (Your snapshot decides which commits count for you. That's the
--- difference between Read Committed and Repeatable Read in the isolation lessons.)
+-- didn't. Your own transaction's changes count for you right away, even before
+-- you commit.
+--
+-- Your snapshot decides which commits count. **Read Committed** takes a new snapshot
+-- for each statement; **Repeatable Read** keeps the same one for the transaction.
 
 -- Two rows, two versions, both created by the reset's INSERT (xid 740 here;
 -- your numbers will differ). `lp_flags` 1 means a normal row version.
@@ -84,10 +84,10 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 
 -- [A] Both versions are physically on the page
 :page
---  slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
---     1 | (0,1)    |        1 |  740 |  745 | (0,3)       |              | committed   ← You, $200
---     2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed   ← Jenny
---     3 | (0,3)    |        1 |  745 |    0 | (0,3)       |              | in progress ← You, $120
+--  slot | location | lp_flags |  xmin  |  xmax  | stored_ctid | redirects_to | xmin_status
+--     1 | (0,1)    |        1 |    740 |    745 | (0,3)       | (null)       | committed   ← You, $200
+--     2 | (0,2)    |        1 |    740 |      0 | (0,2)       | (null)       | committed   ← Jenny
+--     3 | (0,3)    |        1 |    745 |      0 | (0,3)       | (null)       | in progress   ← You, $120
 
 -- Two rows, three versions. The old version's `location` is `(0,1)`, but its
 -- `stored_ctid` points to its replacement at `(0,3)`. B's `SELECT ctid` showed
@@ -118,7 +118,7 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 -- [A] What did COMMIT change on the page?
 :page                                      -- same slots; xmin_status for 745 is now committed
 -- `COMMIT` didn't change the row versions. It recorded "745 committed", so
--- the shortcut now shows that status. A later Read Committed query can see slot 3.
+-- the shortcut now shows that status. A later **Read Committed** query can see slot 3.
 --
 -- Slot 1 is an old version, but it still takes up space. A transaction with
 -- an older snapshot might still need it; in this exercise, none does.
@@ -126,16 +126,16 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 -- [A] VACUUM clears out dead versions
 VACUUM accounts;
 :page
---  slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
---     1 | (0,1)    |        2 |      |      |             | (0,3)        |             ← signpost
---     2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed
---     3 | (0,3)    |        1 |  745 |    0 | (0,3)       |              | committed
+--  slot | location | lp_flags |  xmin  |  xmax  | stored_ctid | redirects_to | xmin_status
+--     1 | (0,1)    |        2 | (null) | (null) | (null)      | (0,3)        | (null)   ← signpost
+--     2 | (0,2)    |        1 |    740 |      0 | (0,2)       | (null)       | committed
+--     3 | (0,3)    |        1 |    745 |      0 | (0,3)       | (null)       | committed
 
 -- The $200 version is gone. `lp_flags` 2 means "redirect": slot 1 now points
 -- to slot 3, as `redirects_to` shows. It has to stay because the index on id
 -- still points at slot 1:
--- the `UPDATE` didn't add an index entry (the WAL exercise calls this a HOT
--- update).
+-- the `UPDATE` didn't add an index entry. This is the HOT update we saw in the
+-- WAL.
 
 
 -- Part 3 · What does ROLLBACK actually do? -----------------------------------
@@ -150,11 +150,11 @@ SELECT pg_current_xact_id() AS xid \gset
 -- → a transaction ID, such as 748; yours will differ
 ROLLBACK;
 :page
---  slot | location | lp_flags | xmin | xmax | stored_ctid | redirects_to | xmin_status
---     1 | (0,1)    |        2 |      |      |             | (0,3)        |
---     2 | (0,2)    |        1 |  740 |    0 | (0,2)       |              | committed
---     3 | (0,3)    |        1 |  745 |  748 | (0,4)       |              | committed   ← $120 version
---     4 | (0,4)    |        1 |  748 |    0 | (0,4)       |              | aborted     ← $110 version; ignored
+--  slot | location | lp_flags |  xmin  |  xmax  | stored_ctid | redirects_to | xmin_status
+--     1 | (0,1)    |        2 | (null) | (null) | (null)      | (0,3)        | (null)
+--     2 | (0,2)    |        1 |    740 |      0 | (0,2)       | (null)       | committed
+--     3 | (0,3)    |        1 |    745 |    748 | (0,4)       | (null)       | committed   ← $120 version
+--     4 | (0,4)    |        1 |    748 |      0 | (0,4)       | (null)       | aborted   ← $110 version; ignored
 
 -- `ROLLBACK` didn't touch the page either. The new version is still there,
 -- and slot 3's `stored_ctid` still points to slot 4. Postgres recorded "748
@@ -175,9 +175,9 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 -- that `xmax` doesn't count. `SELECT ctid` shows its location, `(0,3)`;
 -- the page view's `stored_ctid` points to the aborted version at `(0,4)`.
 --
--- The old row version is still available after `ROLLBACK`. Other transactions
--- ignore the uncommitted version, preserving the all-or-nothing behavior from
--- the all-or-nothing lessons.
+-- This is how a rollback undoes a change: the old version never went away, and
+-- everyone ignores the new one. The same goes for the withdrawal that was cut
+-- off by the crash.
 
 -- [A] Vacuum and inspect the page again
 VACUUM accounts;
@@ -187,11 +187,32 @@ VACUUM accounts;
 -- the visible balance.
 
 
+-- Section · At work -----------------------------------------------------------
+
+-- Every `UPDATE` leaves an old version behind. PostgreSQL normally cleans up for
+-- you with *autovacuum*, which runs `VACUUM` in the background. But it can't
+-- remove versions that an open transaction might still need. One transaction
+-- forgotten for hours can make busy tables grow and slow down.
+--
+-- If that happens, look in `pg_stat_activity` for connections whose `state` is
+-- `idle in transaction`. In your own code, always finish what you `BEGIN`.
+
+
 -- What to take away ------------------------------------------------------------
 --
 -- * An `UPDATE` creates a new row version. Readers use transaction outcomes
 --   to choose a visible version without waiting for a concurrent update.
 -- * Old versions can remain on the page until `VACUUM` reclaims their space.
 --
--- The WAL lesson uses the same rule to explain what happens to an
--- uncommitted change after a crash.
+-- You've finished the workshop! You started with a fee that failed halfway and
+-- ended up reading row versions off a page. Along the way, you've seen how to:
+--
+-- * group changes with `BEGIN` and `COMMIT`, and roll back when something's wrong;
+-- * keep two people from overwriting each other, by calculating inside the
+--   `UPDATE`, locking first, or retrying;
+-- * get a consistent report while others keep working; and
+-- * trust that committed changes survive a crash.
+--
+-- Thanks for taking the trip! If you'd like a workshop like this for your team,
+-- or help explaining something technical,
+-- [get in touch](https://www.learningtwice.com/#work-with-me).
