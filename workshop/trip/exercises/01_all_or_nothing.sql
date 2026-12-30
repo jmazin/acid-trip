@@ -8,7 +8,7 @@
 --
 -- Before you begin, follow the [setup instructions](/).
 --
--- Part 1 · One UPDATE, two rows ---------------------------------------------
+-- Part 1 · One update, two rows ---------------------------------------------
 
 -- [A] Look at the accounts
 -- The `accounts` table holds your balance and Jenny's.
