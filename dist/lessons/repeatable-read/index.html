@@ -1,28 +1,25 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Repeatable Read and retries · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
+<title>A report that stays consistent · ACID Trip</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/trip.css"></head>
 <body><header><nav aria-label="Navigation"><a class="brand" href="/">ACID Trip<img src="/favicon.svg" alt="" width="26" height="26"></a>
 <details class="lessons-mobile"><summary aria-label="Navigation menu"><span class="menu-icon" aria-hidden="true">☰</span></summary>
-<div class="mobile-menu"><a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">Using transactions</span><ol class="lessons"><li><a href="/lessons/one-statement-two-rows/"><span class="n">1</span>One statement, two rows</a></li><li><a href="/lessons/two-atms-one-balance/"><span class="n">2</span>Two ATMs, one balance</a></li><li><a href="/lessons/transactions-and-atomicity/"><span class="n">3</span>Transactions and atomicity</a></li><li><a href="/lessons/checking-affected-rows/"><span class="n">4</span>When nothing fails, but it&#x27;s still wrong</a></li><li><a href="/lessons/row-locks/"><span class="n">5</span>Row locks and lost updates</a></li><li><a href="/lessons/enforcing-card-limits/"><span class="n">6</span>Enforcing card limits</a></li><li><a href="/lessons/read-committed/"><span class="n">7</span>A report that doesn&#x27;t add up</a></li><li class="on"><a href="/lessons/repeatable-read/"><span class="n">8</span>Repeatable Read and retries</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Keeping data safe</span><ol class="lessons"><li><a href="/lessons/crash-recovery/"><span class="n">9</span>Crash recovery</a></li><li><a href="/lessons/uncommitted-changes-after-crash/"><span class="n">10</span>Uncommitted changes after a crash</a></li><li><a href="/lessons/postgresql-row-versions/"><span class="n">11</span>PostgreSQL row versions</a></li></ol></li></ol><a class="nav-link" href="/transfer/">Transfer simulation</a></div></details>
+<div class="mobile-menu"><a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing · Atomicity</span><ol class="lessons"><li><a href="/lessons/one-statement-two-rows/"><span class="n">1</span>One UPDATE, two rows</a></li><li><a href="/lessons/begin-commit-rollback/"><span class="n">2</span>One transfer, two statements</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Working at the same time · Isolation</span><ol class="lessons"><li><a href="/lessons/isolation-and-row-locks/"><span class="n">3</span>One account, two ATMs</a></li><li><a href="/lessons/two-atms-one-balance/"><span class="n">4</span>The withdrawal that went missing</a></li><li><a href="/lessons/preventing-lost-updates/"><span class="n">5</span>Taking turns with the balance</a></li><li><a href="/lessons/read-committed/"><span class="n">6</span>A report that doesn&#x27;t add up</a></li><li class="on"><a href="/lessons/repeatable-read/"><span class="n">7</span>A report that stays consistent</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Keeping data safe · Durability</span><ol class="lessons"><li><a href="/lessons/crash-recovery/"><span class="n">8</span>Crash recovery</a></li><li><a href="/lessons/uncommitted-changes-after-crash/"><span class="n">9</span>Uncommitted changes after a crash</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Inside PostgreSQL</span><ol class="lessons"><li><a href="/lessons/postgresql-row-versions/"><span class="n">10</span>PostgreSQL row versions</a></li></ol></li></ol><a class="nav-link" href="/transfer/">Transfer simulation</a></div></details>
 </nav></header>
 <div class="wrap"><aside aria-label="Lessons">
-<a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">Using transactions</span><ol class="lessons"><li><a href="/lessons/one-statement-two-rows/"><span class="n">1</span>One statement, two rows</a></li><li><a href="/lessons/two-atms-one-balance/"><span class="n">2</span>Two ATMs, one balance</a></li><li><a href="/lessons/transactions-and-atomicity/"><span class="n">3</span>Transactions and atomicity</a></li><li><a href="/lessons/checking-affected-rows/"><span class="n">4</span>When nothing fails, but it&#x27;s still wrong</a></li><li><a href="/lessons/row-locks/"><span class="n">5</span>Row locks and lost updates</a></li><li><a href="/lessons/enforcing-card-limits/"><span class="n">6</span>Enforcing card limits</a></li><li><a href="/lessons/read-committed/"><span class="n">7</span>A report that doesn&#x27;t add up</a></li><li class="on"><a href="/lessons/repeatable-read/"><span class="n">8</span>Repeatable Read and retries</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Keeping data safe</span><ol class="lessons"><li><a href="/lessons/crash-recovery/"><span class="n">9</span>Crash recovery</a></li><li><a href="/lessons/uncommitted-changes-after-crash/"><span class="n">10</span>Uncommitted changes after a crash</a></li><li><a href="/lessons/postgresql-row-versions/"><span class="n">11</span>PostgreSQL row versions</a></li></ol></li></ol>
+<a class="nav-link" href="/">Lessons</a><ol class="lessons"><li class="lesson-group"><span class="lesson-group-title">All or nothing · Atomicity</span><ol class="lessons"><li><a href="/lessons/one-statement-two-rows/"><span class="n">1</span>One UPDATE, two rows</a></li><li><a href="/lessons/begin-commit-rollback/"><span class="n">2</span>One transfer, two statements</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Working at the same time · Isolation</span><ol class="lessons"><li><a href="/lessons/isolation-and-row-locks/"><span class="n">3</span>One account, two ATMs</a></li><li><a href="/lessons/two-atms-one-balance/"><span class="n">4</span>The withdrawal that went missing</a></li><li><a href="/lessons/preventing-lost-updates/"><span class="n">5</span>Taking turns with the balance</a></li><li><a href="/lessons/read-committed/"><span class="n">6</span>A report that doesn&#x27;t add up</a></li><li class="on"><a href="/lessons/repeatable-read/"><span class="n">7</span>A report that stays consistent</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Keeping data safe · Durability</span><ol class="lessons"><li><a href="/lessons/crash-recovery/"><span class="n">8</span>Crash recovery</a></li><li><a href="/lessons/uncommitted-changes-after-crash/"><span class="n">9</span>Uncommitted changes after a crash</a></li></ol></li><li class="lesson-group"><span class="lesson-group-title">Inside PostgreSQL</span><ol class="lessons"><li><a href="/lessons/postgresql-row-versions/"><span class="n">10</span>PostgreSQL row versions</a></li></ol></li></ol>
 <a class="nav-link" href="/transfer/">Transfer simulation</a>
 </aside>
-<main><p class="kicker">Using transactions · Lesson 8 of 11</p><h1>Repeatable Read and retries</h1><div class="intro"><p>Use sessions A and B. See <a href="/lessons/two-atms-one-balance/">Two ATMs, one balance</a> for connection instructions.</p></div>
+<main><p class="kicker">Working at the same time · Isolation · Lesson 7 of 10</p><h1>A report that stays consistent</h1><div class="intro"><p>Use sessions A and B. See the <a href="/">setup instructions</a> for how to connect.</p></div>
 <p class="note">Our report mixed a balance from before a withdrawal with a total from after it. We could combine these two queries into one statement, but real reports may need many. We need another way to make them agree.</p>
 <h2 class="part subsection">Lock the account</h2>
 <p class="note">We already have one tool that might help. If the report locks the account row with <code>SELECT ... FOR UPDATE</code>, the withdrawal can't change the balance until the report finishes.</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, start the report, and lock the account</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
-<span class="k">SELECT</span> balance, statement_timestamp() <span class="k">AS</span> report_started_at
-<span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 <span class="k">FOR</span> <span class="k">UPDATE</span>;</pre><textarea hidden>BEGIN;
-SELECT balance, statement_timestamp() AS report_started_at
-FROM accounts WHERE id = 1 FOR UPDATE;</textarea></div>
-<pre class="out"> balance |       report_started_at
----------+-------------------------------
-     200 | 2026-12-15 10:00:00-05   ← example; your time will differ</pre>
-<p class="note"><code>report_started_at</code> records when the report's first query began. We'll use it to distinguish this report from changes that happen later.</p></section>
+<span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1 <span class="k">FOR</span> <span class="k">UPDATE</span>;</pre><textarea hidden>BEGIN;
+SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;</textarea></div>
+<pre class="out"> balance
+---------
+     200</pre></section>
 <section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>Try to withdraw $80. The update waits for A's lock.</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
 <span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN;
 UPDATE accounts SET balance = balance - 80 WHERE id = 1;</textarea></div></section>
@@ -41,26 +38,21 @@ COMMIT;</textarea></div>
 <p class="note">The report was consistent, but the withdrawal had to wait for it to finish. Some reports can take a long time. Withdrawals from this account would be blocked until the report ends!</p>
 <p class="note">Can we get a consistent report without making the withdrawal wait?</p></section>
 <h2 class="part subsection">A consistent snapshot</h2>
-<p class="note">We can change the transaction's isolation level from Read Committed to Repeatable Read. It uses the same snapshot for each query in the transaction. Let's try the report again while a withdrawal runs between its reads.</p>
+<p class="note">We can change the transaction's isolation level from <strong>Read Committed</strong> to <strong>Repeatable Read</strong>. It uses the same snapshot for each query in the transaction. Let's try the report again while a withdrawal runs between its reads.</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, start a Repeatable Read report, and read the balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span> <span class="k">ISOLATION</span> <span class="k">LEVEL</span> <span class="k">REPEATABLE</span> <span class="k">READ</span>;
-<span class="k">SELECT</span> balance, statement_timestamp() <span class="k">AS</span> report_started_at
-<span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN ISOLATION LEVEL REPEATABLE READ;
-SELECT balance, statement_timestamp() AS report_started_at
-FROM accounts WHERE id = 1;</textarea></div>
-<pre class="out"> balance |       report_started_at
----------+-------------------------------
-     200 | 2026-12-15 10:05:00-05   ← example; your time will differ</pre></section>
+<span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN ISOLATION LEVEL REPEATABLE READ;
+SELECT balance FROM accounts WHERE id = 1;</textarea></div>
+<pre class="out"> balance
+---------
+     200</pre></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Withdraw $80, record the receipt, and commit</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span>;
 <span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = balance - 80 <span class="k">WHERE</span> id = 1;
 <span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-B-1&#x27;</span>, 1, 80);
-<span class="k">COMMIT</span>;
-<span class="k">SELECT</span> clock_timestamp() <span class="k">AS</span> checked_after_commit;</pre><textarea hidden>BEGIN;
+<span class="k">COMMIT</span>;</pre><textarea hidden>BEGIN;
 UPDATE accounts SET balance = balance - 80 WHERE id = 1;
 INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-B-1&#x27;, 1, 80);
-COMMIT;
-SELECT clock_timestamp() AS checked_after_commit;</textarea></div>
-<p class="note">checked_after_commit is the time this query ran, just after B committed.</p></section>
+COMMIT;</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Read today's withdrawal total and finish the report</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> COALESCE(sum(amount), 0) <span class="k">AS</span> withdrawn_today <span class="k">FROM</span> receipts
 <span class="k">WHERE</span> account_id = 1 <span class="k">AND</span> created_at &gt;= CURRENT_DATE <span class="k">AND</span> created_at &lt; CURRENT_DATE + INTERVAL <span class="s">&#x27;1 day&#x27;</span>;
 <span class="k">COMMIT</span>;</pre><textarea hidden>SELECT COALESCE(sum(amount), 0) AS withdrawn_today FROM receipts
@@ -69,7 +61,7 @@ COMMIT;</textarea></div>
 <pre class="out"> withdrawn_today
 -----------------
                0</pre>
-<p class="note">The report shows the $200 balance and $0 withdrawn from its snapshot. B's withdrawal committed without waiting, after the report's first query began, so it isn't in this report. The timestamp is the query's start time, not an exact timestamp of the database snapshot.</p></section>
+<p class="note">The report shows the $200 balance and $0 withdrawn from its snapshot. B's withdrawal committed without waiting, after the report's first query began, so it isn't in this report.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check the current balance and withdrawal total</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;
 <span class="k">SELECT</span> sum(amount) <span class="k">AS</span> withdrawn_today <span class="k">FROM</span> receipts
 <span class="k">WHERE</span> account_id = 1 <span class="k">AND</span> created_at &gt;= CURRENT_DATE <span class="k">AND</span> created_at &lt; CURRENT_DATE + INTERVAL <span class="s">&#x27;1 day&#x27;</span>;</pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;
@@ -83,8 +75,8 @@ WHERE account_id = 1 AND created_at &gt;= CURRENT_DATE AND created_at &lt; CURRE
               80</pre>
 <p class="note">A new transaction sees the $120 balance and the $80 withdrawal. The earlier report was consistent at the time of its snapshot.</p></section>
 <h2 class="part subsection">When a write conflicts</h2>
-<p class="note">The report only read data. But what if a Repeatable Read transaction tries to change a row that is newer than its snapshot? Let's bring back the two ATMs.</p>
-<p class="note">Both ATMs read $200. As before, A withdraws $120 and calculates $80; B withdraws $70 and calculates $130. A writes first; B waits. When A commits, will B's update succeed as it did under Read Committed?</p>
+<p class="note">The report only read data. But what if a <strong>Repeatable Read</strong> transaction tries to change a row that is newer than its snapshot? Let's bring back the two ATMs.</p>
+<p class="note">Both ATMs read $200. As before, A withdraws $150 and calculates $50; B withdraws $10 and calculates $190. A writes first; B waits. When A commits, will B's update succeed as it did under <strong>Read Committed</strong>?</p>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Reset, start a transaction, and read the balance</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="m">\i workshop/trip/reset.sql</span></pre><textarea hidden>\i workshop/trip/reset.sql</textarea></div>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">BEGIN</span> <span class="k">ISOLATION</span> <span class="k">LEVEL</span> <span class="k">REPEATABLE</span> <span class="k">READ</span>;
 <span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>BEGIN ISOLATION LEVEL REPEATABLE READ;
@@ -98,10 +90,10 @@ SELECT balance FROM accounts WHERE id = 1;</textarea></div>
 <pre class="out"> balance
 ---------
      200</pre></section>
-<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Save A's result and record the withdrawal</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = 80 <span class="k">WHERE</span> id = 1;
-<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 120);</pre><textarea hidden>UPDATE accounts SET balance = 80 WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-A-1&#x27;, 1, 120);</textarea></div></section>
-<section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>Try to save B's result</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = 130 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance = 130 WHERE id = 1;</textarea></div>
+<section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Save A's result and record the withdrawal</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = 50 <span class="k">WHERE</span> id = 1;
+<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-A-1&#x27;</span>, 1, 150);</pre><textarea hidden>UPDATE accounts SET balance = 50 WHERE id = 1;
+INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-A-1&#x27;, 1, 150);</textarea></div></section>
+<section class="step t-b"><div class="who"><span class="term">B</span><span class="wait">⏳ blocks</span></div><h3>Try to save B's result</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = 190 <span class="k">WHERE</span> id = 1;</pre><textarea hidden>UPDATE accounts SET balance = 190 WHERE id = 1;</textarea></div>
 <p class="note">B waits for A's row lock, as before. Switch back to A.</p></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Commit</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">COMMIT</span>;</pre><textarea hidden>COMMIT;</textarea></div></section>
 <section class="step t-b"><div class="who"><span class="term">B</span></div><h3>The update fails</h3><pre class="out">ERROR:  could not serialize access due to concurrent update</pre>
@@ -113,20 +105,20 @@ INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-A-1&#x27
 SELECT balance FROM accounts WHERE id = 1;</textarea></div>
 <pre class="out"> balance
 ---------
-      80</pre>
-<p class="note">Now B calculates $80 - $70 = $10.</p></section>
-<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Save the new result, record the withdrawal, and commit</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = 10 <span class="k">WHERE</span> id = 1;
-<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-B-1&#x27;</span>, 1, 70);
-<span class="k">COMMIT</span>;</pre><textarea hidden>UPDATE accounts SET balance = 10 WHERE id = 1;
-INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-B-1&#x27;, 1, 70);
+      50</pre>
+<p class="note">Now B calculates $50 - $10 = $40.</p></section>
+<section class="step t-b"><div class="who"><span class="term">B</span></div><h3>Save the new result, record the withdrawal, and commit</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">UPDATE</span> accounts <span class="k">SET</span> balance = 40 <span class="k">WHERE</span> id = 1;
+<span class="k">INSERT</span> <span class="k">INTO</span> receipts (request_id, account_id, amount) <span class="k">VALUES</span> (<span class="s">&#x27;ATM-B-1&#x27;</span>, 1, 10);
+<span class="k">COMMIT</span>;</pre><textarea hidden>UPDATE accounts SET balance = 40 WHERE id = 1;
+INSERT INTO receipts (request_id, account_id, amount) VALUES (&#x27;ATM-B-1&#x27;, 1, 10);
 COMMIT;</textarea></div></section>
 <section class="step t-a"><div class="who"><span class="term">A</span></div><h3>Check the balance and withdrawal total</h3><div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> balance <span class="k">FROM</span> accounts <span class="k">WHERE</span> id = 1;</pre><textarea hidden>SELECT balance FROM accounts WHERE id = 1;</textarea></div>
 <pre class="out"> balance
 ---------
-      10</pre>
+      40</pre>
 <div class="sql"><button class="copy" type="button">Copy</button><pre class="code"><span class="k">SELECT</span> count(*) <span class="k">AS</span> withdrawals, sum(amount) <span class="k">AS</span> total <span class="k">FROM</span> receipts;</pre><textarea hidden>SELECT count(*) AS withdrawals, sum(amount) AS total FROM receipts;</textarea></div>
 <pre class="out"> withdrawals | total
 -------------+-------
-           2 |   190</pre>
-<p class="note">Both withdrawals are accounted for: $200 - $190 = $10.  We've handled errors, mistakes, and other people using the bank at the same time. But PostgreSQL has been running the whole time. What if it crashes right after we commit?</p></section>
-<h2 class="part">At work</h2><p class="note">Repeatable Read is a good fit for a report that needs several queries to agree. If the transaction also writes, your code must be ready to catch error <code>40001</code> and run the whole transaction again.</p><h2 class="part">What to take away</h2><ul class="takeaways"><li>Repeatable Read gives queries in a transaction a consistent snapshot while other transactions can commit changes.</li><li>A conflicting update may be rejected; the application must roll back and retry the transaction.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/lessons/read-committed/">← A report that doesn&#x27;t add up</a><a href="/lessons/crash-recovery/">Crash recovery →</a></nav><p class="credit">Made by <a href="https://www.learningtwice.com/">Jon Mazin</a>, software engineer and educator. Want a workshop like this for your team? <a href="https://www.learningtwice.com/#work-with-me">Get in touch</a>.</p></main></div><script src="/trip.js"></script></body></html>
+           2 |   160</pre>
+<p class="note">Both withdrawals are accounted for: $200 - $160 = $40.  We've handled errors, mistakes, and other people using the bank at the same time. But PostgreSQL has been running the whole time. What if it crashes right after we commit?</p></section>
+<h2 class="part">At work</h2><p class="note"><strong>Repeatable Read</strong> is a good fit for a report that needs several queries to agree. If the transaction also writes, your code must be ready to catch error <code>40001</code> and run the whole transaction again.</p><h2 class="part">What to take away</h2><ul class="takeaways"><li><strong>Repeatable Read</strong> gives queries in a transaction a consistent snapshot while other transactions can commit changes.</li><li>A conflicting update may be rejected; the application must roll back and retry the transaction.</li></ul><nav class="pn" aria-label="Lesson navigation"><a href="/lessons/read-committed/">← A report that doesn&#x27;t add up</a><a href="/lessons/crash-recovery/">Crash recovery →</a></nav><p class="credit">Made by <a href="https://www.learningtwice.com/">Jon Mazin</a>, software engineer and educator. Want a workshop like this for your team? <a href="https://www.learningtwice.com/#work-with-me">Get in touch</a>.</p></main></div><script src="/trip.js"></script></body></html>

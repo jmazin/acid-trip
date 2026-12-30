@@ -14,7 +14,7 @@
 -- The operating system may still have file data cached in memory. The psql
 -- sessions disconnect when the container stops.
 --
--- See [Two ATMs, one balance](/lessons/two-atms-one-balance/) for how to open sessions A and B,
+-- See the [setup instructions](/) for how to open sessions A and B,
 -- and reconnect after the container restarts.
 --
 -- Part 1 · Where does a committed withdrawal go? -----------------------------
@@ -255,7 +255,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- and positions may vary.
 
 -- [A] Reconnect as A, then set up the balance shortcut again
--- Use the command for A from [Two ATMs, one balance](/lessons/two-atms-one-balance/). The old psql session disconnected, so
+-- Use the command for A from the [setup instructions](/). The old psql session disconnected, so
 -- the shortcut needs to be defined again in this new session.
 
 \set has120 'SELECT position(decode(''7800000000000000'', ''hex'') IN get_raw_page(''accounts'', 0)) > 0 AS in_ram, position(decode(''7800000000000000'', ''hex'') IN pg_read_binary_file(pg_relation_filepath(''accounts''))) > 0 AS in_data_file;'

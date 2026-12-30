@@ -2,14 +2,13 @@
 -- Exercise 4 · MVCC: one row, several versions
 -- ============================================================================
 -- Terminals: A and B.   Time: 10 min.   Level: introductory.
--- This lesson uses sessions A and B. See [Two ATMs, one balance](/lessons/two-atms-one-balance/) for how to open them.
+-- This lesson uses sessions A and B. See the [setup instructions](/) for how to open them.
 --
 -- A table can take up far more space than its rows need, and queries can slow
 -- down as it grows. What else is in there?
 --
--- We've already had a clue. During the transfer to Jenny, A and B saw different balances at the same time.
--- We said PostgreSQL keeps more than one version of a row, using multiversion
--- concurrency control (MVCC). Now let's look at the versions themselves, and see
+-- PostgreSQL keeps more than one version of a row, using multiversion
+-- concurrency control (MVCC). Let's look at the versions themselves and see
 -- how PostgreSQL decides who sees which.
 --
 -- [A] Set up the page shortcut
@@ -53,8 +52,8 @@
 -- didn't. Your own transaction's changes count for you right away, even before
 -- you commit.
 --
--- Your snapshot decides which commits count. Read Committed takes a new snapshot
--- for each statement; Repeatable Read keeps the same one for the transaction.
+-- Your snapshot decides which commits count. **Read Committed** takes a new snapshot
+-- for each statement; **Repeatable Read** keeps the same one for the transaction.
 
 -- Two rows, two versions, both created by the reset's INSERT (xid 740 here;
 -- your numbers will differ). `lp_flags` 1 means a normal row version.
@@ -119,7 +118,7 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 -- [A] What did COMMIT change on the page?
 :page                                      -- same slots; xmin_status for 745 is now committed
 -- `COMMIT` didn't change the row versions. It recorded "745 committed", so
--- the shortcut now shows that status. A later Read Committed query can see slot 3.
+-- the shortcut now shows that status. A later **Read Committed** query can see slot 3.
 --
 -- Slot 1 is an old version, but it still takes up space. A transaction with
 -- an older snapshot might still need it; in this exercise, none does.

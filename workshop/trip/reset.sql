@@ -1,4 +1,4 @@
--- Reset the bank to its starting state. Every exercise begins with:
+-- Reset the bank to its starting state with:
 --   \i workshop/trip/reset.sql
 -- If this hangs, another terminal may still have a transaction open: type
 -- ROLLBACK; in that terminal.
