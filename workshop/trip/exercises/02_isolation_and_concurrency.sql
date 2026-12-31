@@ -81,12 +81,6 @@ COMMIT;
 -- moment. How can we do that?
 
 
--- Part 4 · A report that stays consistent ----------------------------------
-
--- Our report mixed a balance from before a withdrawal with a total from after
--- it. We could combine these two queries into one statement, but real reports
--- may need many. We need another way to make them agree.
-
 -- Section · Lock the account -------------------------------------------------
 
 -- We already have one tool that might help. If the report locks the account row
@@ -121,7 +115,8 @@ COMMIT;
 
 -- The report was consistent, but the withdrawal had to wait for it to finish.
 -- Some reports can take a long time. Withdrawals from this account would be
--- blocked until the report ends!
+-- blocked until the report ends! This approach also relies on every transaction
+-- that records a withdrawal locking the account before inserting its receipt.
 
 -- Can we get a consistent report without making the withdrawal wait?
 
@@ -171,7 +166,7 @@ WHERE account_id = 1 AND created_at >= CURRENT_DATE AND created_at < CURRENT_DAT
 -- A new transaction sees the $120 balance and the $80 withdrawal. The earlier
 -- report was consistent at the time of its snapshot.
 
--- Section · When a write conflicts --------------------------------------------
+-- Part 4 · When a snapshot meets a newer write --------------------------------
 
 -- The report only read data. But what if a **Repeatable Read** transaction tries to
 -- change a row that is newer than its snapshot? Let's bring back the two ATMs.

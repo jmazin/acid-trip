@@ -30,9 +30,9 @@ SELECT balance FROM accounts WHERE id = 1;
 -- ---------
 --      200
 
--- B sees the last committed balance, not A's uncommitted withdrawal. Under
--- PostgreSQL's default **Read Committed** isolation level, an ordinary `SELECT`
--- can read that balance without waiting for A.
+-- B sees the last committed balance, not A's uncommitted withdrawal.
+-- PostgreSQL's default *isolation level* is called **Read Committed**. At this
+-- level, an ordinary `SELECT` can read that balance without waiting for A.
 
 -- [B] ⏳ Try to withdraw $10 from the same account
 UPDATE accounts SET balance = balance - 10 WHERE id = 1 RETURNING balance;

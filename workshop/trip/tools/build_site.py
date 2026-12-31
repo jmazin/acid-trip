@@ -13,15 +13,15 @@ LESSONS = sorted((TRIP / "exercises").glob("[0-9][0-9]_*.sql"))
 # Each lesson is (URL, title, exercise file, parts of that file).
 COURSE = [
     ("All or nothing · Atomicity", [
-        ("/lessons/one-statement-two-rows/", "One UPDATE, two rows", "01", (1,)),
-        ("/lessons/begin-commit-rollback/", "One transfer, two statements", "01", (3,)),
+        ("/lessons/one-update-two-rows/", "One update, two rows", "01", (1,)),
+        ("/lessons/one-transfer-two-statements/", "One transfer, two statements", "01", (3,)),
     ]),
     ("Working at the same time · Isolation", [
-        ("/lessons/isolation-and-row-locks/", "One account, two ATMs", "05", (1,)),
-        ("/lessons/two-atms-one-balance/", "The withdrawal that went missing", "01", (2,)),
-        ("/lessons/preventing-lost-updates/", "Taking turns with the balance", "06", (1,)),
-        ("/lessons/read-committed/", "A report that doesn't add up", "02", (3,)),
-        ("/lessons/repeatable-read/", "A report that stays consistent", "02", (4,)),
+        ("/lessons/one-account-two-atms/", "One account, two ATMs", "05", (1,)),
+        ("/lessons/the-withdrawal-that-went-missing/", "The withdrawal that went missing", "01", (2,)),
+        ("/lessons/taking-turns-with-the-balance/", "Taking turns with the balance", "06", (1,)),
+        ("/lessons/a-report-that-doesnt-add-up/", "A report that doesn't add up", "02", (3,)),
+        ("/lessons/when-a-snapshot-meets-a-newer-write/", "When a snapshot meets a newer write", "02", (4,)),
     ]),
     ("Keeping data safe · Durability", [
         ("/lessons/crash-recovery/", "Crash recovery", "03", (1, 2)),
@@ -34,35 +34,37 @@ COURSE = [
 
 # Split exercise files produce several lessons, each with its own recap.
 TAKEAWAYS = {
-    "/lessons/preventing-lost-updates/": [
+    "/lessons/taking-turns-with-the-balance/": [
         "`SELECT ... FOR UPDATE` locks a row before reading it and holds the lock until the transaction ends.",
         "Another transaction trying to lock the same row waits, then reads the committed balance.",
         "Every read-then-write path must follow the same locking approach to prevent lost updates.",
     ],
-    "/lessons/isolation-and-row-locks/": [
+    "/lessons/one-account-two-atms/": [
         "Under **Read Committed**, an ordinary `SELECT` sees the last committed balance while another transaction's update is unfinished.",
         "An update locks its row until the transaction ends. Another update to that row waits.",
         "Without `BEGIN`, B's update runs in its own transaction and commits when it succeeds.",
     ],
-    "/lessons/one-statement-two-rows/": [
+    "/lessons/one-update-two-rows/": [
         "By default, a single statement runs as its own **atomic transaction**: all its changes happen together or none do.",
     ],
-    "/lessons/two-atms-one-balance/": [
+    "/lessons/the-withdrawal-that-went-missing/": [
         "A read followed by a separate update can overwrite another writer's change.",
     ],
-    "/lessons/begin-commit-rollback/": [
+    "/lessons/one-transfer-two-statements/": [
         "By default, each statement runs in its own transaction.",
         "`BEGIN` starts a transaction. `COMMIT` saves its changes; `ROLLBACK` discards them.",
         "A transaction can see its own uncommitted changes.",
         "An error aborts the transaction. If you try to `COMMIT` it, PostgreSQL reports `ROLLBACK` and discards its changes. Applications normally issue `ROLLBACK` after an error.",
     ],
-    "/lessons/read-committed/": [
+    "/lessons/a-report-that-doesnt-add-up/": [
         "Under **Read Committed**, PostgreSQL's default, each statement sees changes committed before it began, but not other transactions' uncommitted changes.",
         "Two queries in the same transaction can see different data, so their results may not add up.",
+        "A row lock can make a report and coordinated writers take turns, but writers may have to wait.",
+        "**Repeatable Read** gives the report a consistent snapshot while other transactions can commit changes.",
     ],
-    "/lessons/repeatable-read/": [
-        "**Repeatable Read** gives queries in a transaction a consistent snapshot while other transactions can commit changes.",
-        "A conflicting update may be rejected; the application must roll back and retry the transaction.",
+    "/lessons/when-a-snapshot-meets-a-newer-write/": [
+        "Under **Repeatable Read**, PostgreSQL rejects an update if another transaction committed a change to that row after the snapshot was taken.",
+        "After a conflicting update, the application must roll back and retry the whole transaction, including its reads.",
     ],
     "/lessons/crash-recovery/": [
         "With the default durability settings, `COMMIT` waits for its WAL record to be flushed; the table page can be written later.",
@@ -76,21 +78,21 @@ TAKEAWAYS = {
 # A short note after each lesson on where the idea shows up in a job. Lesson 4's
 # Node example does this already; the row versions note is in its exercise file.
 AT_WORK = {
-    "/lessons/one-statement-two-rows/": [
+    "/lessons/one-update-two-rows/": [
         "Say you update the prices of 5,000 products in one statement, and one new price breaks a rule. None of them change, so you don't have to work out which ones were done. Fix the problem and run it again.",
     ],
-    "/lessons/two-atms-one-balance/": [
+    "/lessons/the-withdrawal-that-went-missing/": [
         "Look for this wherever code reads a value, changes it, and saves it back: items in stock, seats left, loyalty points. It's easy to miss because it works when you test it alone. It goes wrong when two requests arrive together.",
     ],
-    "/lessons/begin-commit-rollback/": [
+    "/lessons/one-transfer-two-statements/": [
         "Placing an order might create the order, add its items, and reduce the stock. Put those changes in one transaction, so you never have an order with no items.",
         "A transaction only covers the database. Rolling back can't unsend an email or refund a card.",
     ],
-    "/lessons/read-committed/": [
+    "/lessons/a-report-that-doesnt-add-up/": [
         "Dashboards, invoices, and exports often run several queries. If the totals sometimes disagree, but only when the system is busy, this could be why.",
     ],
-    "/lessons/repeatable-read/": [
-        "**Repeatable Read** is a good fit for a report that needs several queries to agree. If the transaction also writes, your code must be ready to catch error `40001` and run the whole transaction again.",
+    "/lessons/when-a-snapshot-meets-a-newer-write/": [
+        "When a **Repeatable Read** transaction writes data, your code must be ready to catch error `40001` and retry the whole transaction.",
     ],
     "/lessons/crash-recovery/": [
         "Wait for `COMMIT` to succeed before you tell a customer \"payment received\" or send a confirmation email. Before that, the change can still be lost.",
@@ -463,8 +465,8 @@ def render_markdown(text):
                 flush()
             paragraph.append(line.strip()
                              .replace('(docs/docker.md)', '(/docker/)')
-                             .replace('(https://acid-trip.learningtwice.com/lessons/one-statement-two-rows/)',
-                                      '(/lessons/one-statement-two-rows/)'))
+                             .replace('(https://acid-trip.learningtwice.com/lessons/one-update-two-rows/)',
+                                      '(/lessons/one-update-two-rows/)'))
         i += 1
     flush()
     result = '\n'.join(out)
@@ -538,10 +540,10 @@ def main():
                     numbered[int(match.group(1))] = heading + chunk[match.end():]
             body = (chunks[0] if parts[0] == 1 and source != '02' else '') + ''.join(numbered[n] for n in parts)
             intro = render_intro(ex["intro"]) if parts[0] == 1 and source != '02' else ''
-            if url == '/lessons/begin-commit-rollback/':
+            if url == '/lessons/one-transfer-two-statements/':
                 intro = ('<p>Use connection A. See the '
                          '<a href="/">setup instructions</a> for how to connect.</p>')
-            elif url == '/lessons/read-committed/':
+            elif url == '/lessons/a-report-that-doesnt-add-up/':
                 intro = ('<p>Use sessions A and B. See the '
                          '<a href="/">setup instructions</a> for how to connect.</p>')
             elif source == '02':
@@ -560,6 +562,10 @@ def main():
         if url in TAKEAWAYS:
             content += '<h2 class="part">What to take away</h2><ul class="takeaways">{}</ul>'.format(
                 ''.join('<li>{}</li>'.format(inline(item)) for item in TAKEAWAYS[url]))
+        if url == '/lessons/a-report-that-doesnt-add-up/':
+            content += '<p class="note">{}</p>'.format(inline(
+                'The lost-update example asks, “What if I **write** based on an earlier read?” '
+                'This report asks, “What if I need several **reads** to agree?”'))
         prev = flat[index - 1][1] if index else None
         nxt = flat[index + 1][1] if index + 1 < len(flat) else None
         content += '<nav class="pn" aria-label="Lesson navigation">{}{}</nav>'.format(
