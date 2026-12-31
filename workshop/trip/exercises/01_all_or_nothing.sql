@@ -153,7 +153,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 --   1 | You   |     200
 --   2 | Jenny |     300
 
--- [`BEGIN`](https://www.postgresql.org/docs/17/sql-begin.html) starts a
+-- [`BEGIN`](https://www.postgresql.org/docs/19/sql-begin.html) starts a
 -- transaction. A's prompt now includes a `*`, for example `A[123]*=#`.
 -- Jenny's balance has changed inside the transaction, but the deposit is not
 -- committed yet.
@@ -173,7 +173,7 @@ SELECT id, owner, balance FROM accounts ORDER BY id;
 -- ERROR:  current transaction is aborted, commands ignored until end of transaction block
 
 -- PostgreSQL rejects further queries, even a `SELECT`, until the transaction
--- ends. Normally, [`COMMIT`](https://www.postgresql.org/docs/17/sql-commit.html)
+-- ends. Normally, [`COMMIT`](https://www.postgresql.org/docs/19/sql-commit.html)
 -- saves the changes and ends the transaction. What happens to Jenny's deposit
 -- if we try to commit this aborted transaction?
 
@@ -183,7 +183,7 @@ COMMIT;
 
 -- PostgreSQL reports `ROLLBACK` and discards the transaction, including the
 -- deposit that A could see earlier. In application code, we would normally issue
--- [`ROLLBACK`](https://www.postgresql.org/docs/17/sql-rollback.html) after an
+-- [`ROLLBACK`](https://www.postgresql.org/docs/19/sql-rollback.html) after an
 -- error rather than trying to commit.
 
 -- [A] Check the balances after the rollback

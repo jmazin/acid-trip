@@ -139,7 +139,7 @@ SELECT pg_current_wal_insert_lsn() AS start_lsn \gset
 -- that only ever grows. Every record has an LSN, and a later record has a
 -- bigger one. An LSN such as `0/1A36D50` represents one position in the WAL.
 -- We'll use it to find the records written by our transaction. For details on
--- the format, see the [PostgreSQL documentation](https://www.postgresql.org/docs/17/datatype-pg-lsn.html).
+-- the format, see the [PostgreSQL documentation](https://www.postgresql.org/docs/19/datatype-pg-lsn.html).
 
 -- For example, the WAL might look like this (your positions will differ):
 
@@ -355,8 +355,8 @@ SELECT pg_xact_status(:'xid'::xid8);                        -- aborted
 -- * After a PostgreSQL crash, recovery replays the WAL. Committed changes
 --   remain visible; changes from unfinished transactions do not.
 --
--- For a deeper look, explore [pg_walinspect](https://www.postgresql.org/docs/17/pgwalinspect.html)
--- and [synchronous_commit](https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT).
+-- For a deeper look, explore [pg_walinspect](https://www.postgresql.org/docs/19/pgwalinspect.html)
+-- and [synchronous_commit](https://www.postgresql.org/docs/19/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT).
 --
 -- Next: how can two transactions see different versions of the same row?
 -- [The MVCC lesson](/lessons/postgresql-row-versions/) explores multiversion concurrency control (MVCC).

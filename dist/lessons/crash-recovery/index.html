@@ -64,7 +64,7 @@
 \echo :start_lsn</textarea></div>
 <pre class="out">→ something like 0/1A36D50</pre>
 <p class="note"><code>\gset</code> is a psql command that saves the result in a variable, here <code>start_lsn</code>. <code>\echo</code> displays it, and <code>:start_lsn</code> uses its value.</p>
-<p class="note">That's an LSN, a Log Sequence Number: a position in the WAL, counted in bytes from the very start of the log. Think of the WAL as one endless file that only ever grows. Every record has an LSN, and a later record has a bigger one. An LSN such as <code>0/1A36D50</code> represents one position in the WAL. We'll use it to find the records written by our transaction. For details on the format, see the <a href="https://www.postgresql.org/docs/17/datatype-pg-lsn.html" target="_blank" rel="noopener">PostgreSQL documentation</a>.</p>
+<p class="note">That's an LSN, a Log Sequence Number: a position in the WAL, counted in bytes from the very start of the log. Think of the WAL as one endless file that only ever grows. Every record has an LSN, and a later record has a bigger one. An LSN such as <code>0/1A36D50</code> represents one position in the WAL. We'll use it to find the records written by our transaction. For details on the format, see the <a href="https://www.postgresql.org/docs/19/datatype-pg-lsn.html" target="_blank" rel="noopener">PostgreSQL documentation</a>.</p>
 <p class="note">For example, the WAL might look like this (your positions will differ):</p>
 <pre class="out">  LSN              WAL record
   0/41D27C10  --&gt;  account update

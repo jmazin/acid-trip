@@ -4,7 +4,7 @@ Come take an ACID trip with me! Using PostgreSQL, we'll explore **database trans
 
 A *transaction* is one or more database operations treated as a single unit.
 
-ACID describes four properties of transactions: [**atomicity**](https://www.postgresql.org/docs/17/tutorial-transactions.html) means all changes in a transaction happen together or none do; [**consistency**](https://www.postgresql.org/docs/17/ddl-constraints.html)\* means a transaction preserves the application's rules for its data; [**isolation**](https://www.postgresql.org/docs/17/transaction-iso.html) controls how concurrent transactions interact; and [**durability**](https://www.postgresql.org/docs/17/wal-intro.html) means committed changes survive a crash.
+ACID describes four properties of transactions: [**atomicity**](https://www.postgresql.org/docs/19/tutorial-transactions.html) means all changes in a transaction happen together or none do; [**consistency**](https://www.postgresql.org/docs/19/ddl-constraints.html)\* means a transaction preserves the application's rules for its data; [**isolation**](https://www.postgresql.org/docs/19/transaction-iso.html) controls how concurrent transactions interact; and [**durability**](https://www.postgresql.org/docs/19/wal-intro.html) means committed changes survive a crash.
 
 The lessons are grouped by their main focus: atomicity, isolation, and durability. These ideas overlap, so you'll see them come up across the groups. At the end, we'll look inside PostgreSQL at the row versions that help make transactions work.
 
@@ -24,13 +24,13 @@ Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/) and sta
 macOS:
 
 ```sh
-docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v "$PWD/workshop:/workshop:ro" postgres:17
+docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v "$PWD/workshop:/workshop:ro" postgres:19
 ```
 
 Windows (PowerShell):
 
 ```powershell
-docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v "${PWD}/workshop:/workshop:ro" postgres:17
+docker run -d --name acid-trip -e POSTGRES_PASSWORD=x -v "${PWD}/workshop:/workshop:ro" postgres:19
 ```
 
 [What does this command do?](docs/docker.md)

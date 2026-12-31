@@ -68,7 +68,7 @@ SELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;
 
 -- A sees its own new version: slot 3, created by A (xid 745).
 
--- **Note:** `ctid`, `xmin`, and `xmax` are [system columns](https://www.postgresql.org/docs/17/ddl-system-columns.html).
+-- **Note:** `ctid`, `xmin`, and `xmax` are [system columns](https://www.postgresql.org/docs/19/ddl-system-columns.html).
 
 -- PREDICT: B reads the same row now. What does it see?
 
