@@ -471,15 +471,15 @@ def render_markdown(text):
     flush()
     result = '\n'.join(out)
     connection_commands = re.compile(
-        r'<p>macOS:</p>\s*<p>Connection A:</p>\s*(<div class="sql">.*?</div>)\s*'
-        r'<p>Connection B:</p>\s*(<div class="sql">.*?</div>)\s*'
-        r'<p>Windows \(PowerShell\):</p>\s*<p>Connection A:</p>\s*(<div class="sql">.*?</div>)\s*'
-        r'<p>Connection B:</p>\s*(<div class="sql">.*?</div>)', re.DOTALL)
+        r'<p>macOS:</p>\s*<p>Terminal A:</p>\s*(<div class="sql">.*?</div>)\s*'
+        r'<p>Terminal B:</p>\s*(<div class="sql">.*?</div>)\s*'
+        r'<p>Windows \(PowerShell\):</p>\s*<p>Terminal A:</p>\s*(<div class="sql">.*?</div>)\s*'
+        r'<p>Terminal B:</p>\s*(<div class="sql">.*?</div>)', re.DOTALL)
     result = connection_commands.sub(lambda m: platform_group(
-        '<div data-platform="macos"><p>macOS: Connection A</p>' + m.group(1)
-        + '<p>Connection B</p>' + m.group(2) + '</div>'
-        '<div data-platform="windows"><p>Windows (PowerShell): Connection A</p>' + m.group(3)
-        + '<p>Connection B</p>' + m.group(4) + '</div>'), result)
+        '<div data-platform="macos"><p>Terminal A</p>' + m.group(1)
+        + '<p>Terminal B</p>' + m.group(2) + '</div>'
+        '<div data-platform="windows"><p>Terminal A</p>' + m.group(3)
+        + '<p>Terminal B</p>' + m.group(4) + '</div>'), result)
     platform_pair = re.compile(
         r'<p>macOS:</p>\s*(<div class="sql">.*?</div>)\s*'
         r'<p>Windows \(PowerShell\):</p>\s*(<div class="sql">.*?</div>)', re.DOTALL)
