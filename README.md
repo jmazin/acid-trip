@@ -51,13 +51,13 @@ Open two terminals in the project directory. Run the connection A command in the
 
 macOS:
 
-Connection A:
+Terminal A:
 
 ```sh
 workshop/trip/psql.sh A
 ```
 
-Connection B:
+Terminal B:
 
 ```sh
 workshop/trip/psql.sh B
@@ -65,13 +65,13 @@ workshop/trip/psql.sh B
 
 Windows (PowerShell):
 
-Connection A:
+Terminal A:
 
 ```powershell
 ./workshop/trip/psql.cmd A
 ```
 
-Connection B:
+Terminal B:
 
 ```powershell
 ./workshop/trip/psql.cmd B
